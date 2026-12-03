@@ -963,8 +963,8 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
         self.save_draft(draft)
         number = self._payment_number(draft)
         # Shared web quote: claim it online first; a claim by another device stops here.
-        shared = self._claim_quote_payment(draft, number)
-        order = order_from_draft(draft, number)
+        shared, paid_at = self._claim_quote_payment(draft, number)
+        order = order_from_draft(draft, number, paid_at=paid_at)
         private = {"order": order, "quoteDocumentJson": canonical(quote_document(draft))}
         meta, event_id = metadata(order), str(uuid.uuid4())
         payload = {"eventId": event_id, "metadata": meta, "personalData": private,
@@ -1004,8 +1004,8 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
                     "현재 주문·입금 금액의 문자 전송 성공을 확인한 뒤 판매 등록할 수 있습니다.")
         number = self._payment_number(draft)
         # Online only for shared web quotes: the server claim prevents a second device's order.
-        shared = self._claim_quote_payment(draft, number)
-        order = order_from_draft(draft, number)
+        shared, paid_at = self._claim_quote_payment(draft, number)
+        order = order_from_draft(draft, number, paid_at=paid_at)
         private = {"order": order, "quoteDocumentJson": canonical(quote_document(draft))}
         meta, event_id = metadata(order), str(uuid.uuid4())
         payload = {"eventId": event_id, "metadata": meta, "personalData": private,

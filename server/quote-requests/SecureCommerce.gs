@@ -293,7 +293,13 @@ function saveSale_(body) {
     const i=rows.findIndex(r=>r[0]===meta.orderNumber || r[0]===hash_(PropertiesService.getScriptProperties().getProperty('WEB_SECRET')+'expired-sale:'+meta.orderNumber));
     reserveSaleSource_(body,records,i<0?null:records[i]);
     const receipts=namedRows_(events,5); const receipt=receipts.find(r=>r[0]===body.eventId);
-    if(receipt){assert_(receipt[1]===meta.orderNumber && Number(receipt[2])===meta.revision && receipt[3]===digest,'CONFLICT'); saleRequestSaved_(body); return {saved:true,orderNumber:meta.orderNumber,revision:meta.revision,fingerprint:digest};}
+    const same=i>=0 && rows[i][18]===body.eventId && rows[i][17]===digest && Number(rows[i][19])===meta.revision;
+    if(receipt){
+      assert_(receipt[1]===meta.orderNumber && Number(receipt[2])===meta.revision && receipt[3]===digest,'CONFLICT');
+      // Only the current order revision can repair its linked quote after a partial write.
+      if(same)saleRequestSaved_(body);
+      return {saved:true,orderNumber:meta.orderNumber,revision:meta.revision,fingerprint:digest};
+    }
     const previous=i<0?null:JSON.parse(rows[i][15]);
     // Before accepting a newer revision, repair the previous write's missing receipt.
     // This keeps an earlier retry verifiable even if another device has since advanced the order.
@@ -301,7 +307,6 @@ function saveSale_(body) {
       events.getRange(events.getLastRow()+1,1,1,5).setNumberFormat('@').setValues([[rows[i][18],rows[i][0],Number(rows[i][19]),rows[i][17],new Date().toISOString()]]); SpreadsheetApp.flush();
     }
     // Repair receipt loss after the main row committed; never rewrite stock or count a second sale.
-    const same=i>=0 && rows[i][18]===body.eventId && rows[i][17]===digest && Number(rows[i][19])===meta.revision;
     if(!same){
       if(previous){
         assert_(!previous.archived && meta.revision===previous.revision+1,'CONFLICT');

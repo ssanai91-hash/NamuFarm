@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -74,6 +75,15 @@ class DataBackupController(private val context: Context, private val quiesce: su
     fun filename() = "NamuFarm-backup-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.KOREA).format(Date()) + ".zip"
     private fun databases(): Map<String, RoomDatabase> = linkedMapOf("NamuFarm.db" to AppDatabase.getDatabase(context),
         "NamuFarmQuotes.db" to InitialQuoteDatabase.get(context), "NamuFarmInquiries.db" to CustomerInquiryDatabase.get(context))
+    private fun checkBackupSize(name: String, size: Long, total: Long) {
+        val limit = when {
+            name == "manifest.json" -> 1_000_000L
+            name == "prefs/NamuFarmPrefs.xml" -> 64L * 1024 * 1024
+            name.startsWith("prefs/") -> 16L * 1024 * 1024
+            else -> 512L * 1024 * 1024
+        }
+        check(size <= limit && total <= 512L * 1024 * 1024) { "백업 파일이 너무 큽니다." }
+    }
     private fun hash(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input -> val b = ByteArray(65536); while (true) { val n = input.read(b); if (n < 0) break; digest.update(b, 0, n) } }
@@ -135,12 +145,22 @@ class DataBackupController(private val context: Context, private val quiesce: su
             val preferenceHashes = prefs.associateWith { name -> preferenceXml(name, File(work, "$name.xml")); hash(File(work, "$name.xml")) }
             val manifest = BackupManifest(BuildConfig.APPLICATION_ID, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE,
                 System.currentTimeMillis(), dbInfos, preferenceHashes)
+            val manifestBytes = Gson().toJson(manifest).toByteArray(Charsets.UTF_8)
+            val files = dbInfos.associate { "databases/${it.name}" to File(work, it.name) } +
+                prefs.associate { "prefs/$it.xml" to File(work, "$it.xml") }
+            var total = manifestBytes.size.toLong()
+            checkBackupSize("manifest.json", total, total)
+            files.forEach { (name, file) ->
+                val size = file.length()
+                total += size
+                checkBackupSize(name, size, total)
+            }
             FileOutputStream(target).use { stream ->
                 ZipOutputStream(stream).use { zip ->
-                    fun entry(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
-                    entry("manifest.json", Gson().toJson(manifest).toByteArray(Charsets.UTF_8))
-                    dbInfos.forEach { info -> zip.putNextEntry(ZipEntry("databases/${info.name}")); File(work, info.name).inputStream().use { it.copyTo(zip) }; zip.closeEntry() }
-                    prefs.forEach { name -> zip.putNextEntry(ZipEntry("prefs/$name.xml")); File(work, "$name.xml").inputStream().use { it.copyTo(zip) }; zip.closeEntry() }
+                    zip.putNextEntry(ZipEntry("manifest.json")); zip.write(manifestBytes); zip.closeEntry()
+                    files.forEach { (name, file) ->
+                        zip.putNextEntry(ZipEntry(name)); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
+                    }
                     zip.finish(); zip.flush(); stream.fd.sync()
                 }
             }
@@ -162,8 +182,7 @@ class DataBackupController(private val context: Context, private val quiesce: su
                     FileOutputStream(file).use { out ->
                         val b = ByteArray(65536); var count = 0L
                         while (true) { val n = zip.read(b); if (n < 0) break; count += n; total += n
-                            check(total <= 512L * 1024 * 1024 && (entry.name != "manifest.json" || count <= 1000000) &&
-                                (!entry.name.startsWith("prefs/") || count <= 16L * 1024 * 1024)) { "백업 파일이 너무 큽니다." }
+                            checkBackupSize(entry.name, count, total)
                             out.write(b, 0, n)
                         }; out.fd.sync()
                     }; zip.closeEntry()
@@ -180,26 +199,32 @@ class DataBackupController(private val context: Context, private val quiesce: su
             prefs.forEach { name ->
                 val file = File(directory, "prefs/$name.xml")
                 check(hash(file) == manifest.preferences[name]) { "백업 설정 정보가 일치하지 않습니다." }
-                val raw = file.readText(); check(!raw.contains("<!DOCTYPE", true) && !raw.contains("<!ENTITY", true))
-                val parser = Xml.newPullParser(); parser.setInput(raw.reader())
-                var event = parser.eventType; var rootSeen = false
-                while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                    if (event == org.xmlpull.v1.XmlPullParser.START_TAG) {
-                        if (!rootSeen) { check(parser.name == "map"); rootSeen = true }
-                        else {
-                            check(parser.name in setOf("string", "set", "int", "long", "float", "boolean"))
-                            if (parser.depth == 2) check(!parser.getAttributeValue(null, "name").isNullOrEmpty())
-                            else check(parser.depth == 3 && parser.name == "string")
-                            val value = parser.getAttributeValue(null, "value")
-                            when (parser.name) {
-                                "int" -> check(value?.toIntOrNull() != null)
-                                "long" -> check(value?.toLongOrNull() != null)
-                                "float" -> check(value?.toFloatOrNull() != null)
-                                "boolean" -> check(value in setOf("true", "false"))
+                file.inputStream().buffered().use { input ->
+                    val parser = Xml.newPullParser()
+                    parser.setInput(input, "UTF-8")
+                    var event = parser.eventType; var rootSeen = false
+                    while (event != XmlPullParser.END_DOCUMENT) {
+                        check(event != XmlPullParser.DOCDECL)
+                        if (event == XmlPullParser.ENTITY_REF) check(parser.text != null)
+                        if (event == XmlPullParser.START_TAG) {
+                            if (!rootSeen) { check(parser.name == "map"); rootSeen = true }
+                            else {
+                                check(parser.name in setOf("string", "set", "int", "long", "float", "boolean"))
+                                if (parser.depth == 2) check(!parser.getAttributeValue(null, "name").isNullOrEmpty())
+                                else check(parser.depth == 3 && parser.name == "string")
+                                val value = parser.getAttributeValue(null, "value")
+                                when (parser.name) {
+                                    "int" -> check(value?.toIntOrNull() != null)
+                                    "long" -> check(value?.toLongOrNull() != null)
+                                    "float" -> check(value?.toFloatOrNull() != null)
+                                    "boolean" -> check(value in setOf("true", "false"))
+                                }
                             }
                         }
-                    }; event = parser.next()
-                }; check(rootSeen)
+                        event = parser.nextToken()
+                    }
+                    check(rootSeen)
+                }
             }
             return BackupPreview(directory, manifest, restoredMasterPendingCount(File(directory, "databases/NamuFarm.db")))
         } catch (e: Exception) { directory.deleteRecursively(); throw e }

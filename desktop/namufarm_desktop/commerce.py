@@ -256,13 +256,14 @@ def quote_document(draft):
             "customerRequestNote": draft.get("requestNote", ""), "paymentAccount": draft.get("paymentAccount", "")}
 
 
-def order_from_draft(draft, order_number=None):
+def order_from_draft(draft, order_number=None, *, paid_at=None):
     validate_draft(draft)
     amount, stamp = draft_amounts(draft), now_ms()
+    paid_at = stamp if paid_at is None else paid_at
     order = {k: draft.get(k, "").strip() for k in EDITABLE}
-    order.update(orderId=None, orderNumber=order_number or "PC_" + draft["id"], orderDate=datetime.fromtimestamp(stamp / 1000, SEOUL).strftime("%Y-%m-%d %H:%M"),
+    order.update(orderId=None, orderNumber=order_number or "PC_" + draft["id"], orderDate=datetime.fromtimestamp(paid_at / 1000, SEOUL).strftime("%Y-%m-%d %H:%M"),
                  status="입금확인", revision=1, totalQty=amount["quantity"], totalPrice=amount["supply"], isPrepaid=draft["isPrepaid"], shippingFee=draft["shippingFee"],
-                 purchasedAt=stamp, paidAt=stamp, deliveredAt=0, completedAt=0, updatedAt=stamp, costTotal=amount["cost"], expenseTotal=0,
+                 purchasedAt=paid_at, paidAt=paid_at, deliveredAt=0, completedAt=0, updatedAt=max(stamp, paid_at), costTotal=amount["cost"], expenseTotal=0,
                  costConfirmed=draft["costConfirmed"], profitMode="resale", commissionBps=3000, taxAmount=amount["tax"],
                  sourceRequestId=draft["sourceRequestId"], sourceDraftId=draft["id"],
                  sourceQuoteNumber=draft.get("requestReceiptNumber") or "PCQ_" + draft["id"])

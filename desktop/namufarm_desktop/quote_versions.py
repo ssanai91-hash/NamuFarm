@@ -9,10 +9,11 @@ import copy
 import hashlib
 import re
 import uuid
+from datetime import datetime, timezone
 
 from .commerce import draft_amounts, new_draft, validate_draft
 from .crypto import canonical
-from .domain import integer, now_ms, require
+from .domain import integer, now_ms, require, valid_id
 from .errors import ConflictError, UserError
 from .server_first import serialized
 
@@ -386,14 +387,18 @@ class QuoteVersions:
 
     def _claim_quote_payment(self, draft, number):
         """Pre-claim the web quote under the server lock, so no other device can register it."""
-        quote, version = self._payment_ready(draft, number)
+        _, version = self._payment_ready(draft, number)
         if version is None:
-            return {}
+            return {}, None
         claims = dict(self.vault.preference("payment_claims", {}) or {})
         payment = version.get("payment")
-        if payment:
-            return {"expectedRevision": payment["revision"], "quoteFingerprint": payment["fingerprint"]}
         claim = claims.get(draft["id"])
+        if payment:
+            # The same reserved order can already be confirmed after a lost response.
+            expected = {"operationId": claim["operationId"] if claim else payment.get("operationId"),
+                        "orderNumber": number, "revision": version["revision"], "fingerprint": version["fingerprint"],
+                        "amount": draft_amounts(draft)["total"]}
+            return self._checked_quote_payment(payment, expected)
         if not claim or claim.get("revision") != version["revision"] or claim.get("orderNumber") != number:
             claim = {"operationId": str(uuid.uuid4()), "orderNumber": number, "revision": version["revision"],
                      "fingerprint": version["fingerprint"], "amount": draft_amounts(draft)["total"],
@@ -407,7 +412,21 @@ class QuoteVersions:
         except ConflictError:
             raise UserError("다른 기기에서 먼저 입금확인했거나 견적이 바뀌었습니다. 가져오기 후 확인해주세요. 판매 등록은 하지 않았습니다.",
                             code="CONFLICT") from None
-        confirmed = result.get("payment") or {}
-        require(confirmed.get("orderNumber") == claim["orderNumber"] and confirmed.get("revision") == claim["revision"],
-                "서버 입금확인 응답을 확인하지 못했습니다. 같은 견적으로 다시 확인해주세요.")
-        return {"expectedRevision": claim["revision"], "quoteFingerprint": claim["fingerprint"]}
+        return self._checked_quote_payment(result.get("payment"), claim)
+
+    @staticmethod
+    def _checked_quote_payment(payment, claim):
+        message = "서버 입금확인 응답을 확인하지 못했습니다. 같은 견적으로 다시 확인해주세요."
+        require(isinstance(payment, dict) and valid_id(payment.get("operationId")) and
+                type(payment.get("revision")) is int and type(payment.get("amount")) is int and
+                all(payment.get(key) == claim[key] for key in ("operationId", "orderNumber", "revision", "fingerprint", "amount")), message)
+        confirmed_at = payment.get("confirmedAt")
+        require(isinstance(confirmed_at, str) and
+                re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", confirmed_at), message)
+        try:
+            stamp = datetime.fromisoformat(confirmed_at[:-1]).replace(tzinfo=timezone.utc)
+        except ValueError:
+            raise UserError(message) from None
+        paid_at = int(stamp.timestamp()) * 1000 + stamp.microsecond // 1000
+        require(paid_at > 0, message)
+        return {"expectedRevision": claim["revision"], "quoteFingerprint": claim["fingerprint"]}, paid_at

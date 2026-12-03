@@ -3,6 +3,7 @@ const SELLER_SMS_SHEET='판매자견적알림';
 const SELLER_SMS_HEADERS=['요청UUID','견적접수번호','접수시각(UTC)','상태','발송시도ID',
   '시도시각(UTC)','갱신시각(UTC)','메시지ID','결과코드','오류코드','수신번호해시','발신번호해시'];
 const SELLER_SMS_STATES=['SENDING','ACCEPTED','FAILED','UNKNOWN','CANCELLED'];
+const SELLER_SMS_QUOTE_STATES=['신규','견적확정','견적발송완료','입금확인','배송완료','구매취소'];
 
 function sellerQuoteSmsSettings_() {
   const props=PropertiesService.getScriptProperties();
@@ -89,6 +90,8 @@ function claimSellerQuoteSms_(scan) {
     const settings=sellerQuoteSmsSettings_();
     if(!settings.enabled || !settings.ready || sellerQuoteSmsScanContext_(settings)!==scan.context)return null;
     const props=PropertiesService.getScriptProperties();
+    // A quote may have been closed while the unlocked snapshot was being read.
+    if(String(props.getProperty('LAST_SEQUENCE')||'0')!==scan.sequence)return null;
     const sheet=namedSheet_(SELLER_SMS_SHEET,SELLER_SMS_HEADERS,false);
     const entries=sellerQuoteSmsRows_(sheet),now=Date.now(),timestamp=new Date(now).toISOString();
     const seen=new Set(entries.map(entry=>String(entry.row[0])));
@@ -103,7 +106,7 @@ function claimSellerQuoteSms_(scan) {
     // needs no cursor advance and finds the same receipt on the next minute tick.
     const candidate=scan.sources.filter(item=>{
       const created=Date.parse(item.created);
-      return item.status==='신규' && created>=settings.since && created<=now &&
+      return SELLER_SMS_QUOTE_STATES.includes(item.status) && created>=settings.since && created<=now &&
         created+QUOTE_RETENTION_MS>now && !seen.has(item.id) && !receipts.has(item.receipt);
     }).sort((a,b)=>Date.parse(a.created)-Date.parse(b.created) || a.id.localeCompare(b.id))[0];
     // Only cache the sequence captured BEFORE the snapshot, never a newer receipt's
