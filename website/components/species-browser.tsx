@@ -19,6 +19,7 @@ export default function SpeciesBrowser({ lines, onSelect, onRemove, notice, lock
   const [purpose, setPurpose] = useState<PurposeId>("fruit");
   const [initial, setInitial] = useState<CatalogInitial | "all">("ㄱ");
   const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(0);
   const [month, setMonth] = useState(koreanMonth);
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
@@ -46,8 +47,21 @@ export default function SpeciesBrowser({ lines, onSelect, onRemove, notice, lock
     setPage(Math.max(0, Math.min(nextPage, pageCount - 1)));
   }
   return <section id="trees" className="trees-section wrap catalog-section" aria-labelledby="trees-title">
-    <div className="section-heading catalog-heading"><div><span className="overline">나무팜 묘목 안내</span><h2 id="trees-title">어떤 나무를 찾으세요?</h2></div><p className="catalog-direct-note">찾는 묘목이 없다면, 아래 견적 요청란에 묘목 이름을 직접 적어주세요.</p></div>
+    <div className="section-heading catalog-heading"><div><span className="overline">나무팜 묘목 안내</span><h2 id="trees-title">어떤 나무를 찾으세요?</h2></div><p className="catalog-direct-note">찾는 묘목이 없다면, 견적 요청란에 <a href="#quote">묘목 이름을 직접 적어주세요.</a></p></div>
     <div className="catalog-layout" data-purpose={mode === "purpose" ? purpose : undefined}><div className="catalog-main">
+      <div className="catalog-search-panel">
+        <label className="search-label" htmlFor="catalog-search">묘목 이름·초성 검색</label>
+        <div className="catalog-search">
+          <Search aria-hidden="true" />
+          <Input id="catalog-search" ref={searchRef} type="search" autoComplete="off" maxLength={80} placeholder="예: 수국 또는 ㅅㄱ" value={mode === "name" ? query : ""} onChange={event => {
+            const value = event.target.value;
+            setMode("name"); setQuery(value); setInitial(value.trim() ? "all" : "ㄱ"); setPage(0);
+          }} />
+          {mode === "name" && query && <Button type="button" variant="ghost" size="icon" aria-label="묘목 검색 지우기" onClick={() => {
+            chooseInitial("ㄱ"); searchRef.current?.focus();
+          }}><X aria-hidden="true" /></Button>}
+        </div>
+      </div>
       <div className="catalog-mode-tabs" role="group" aria-label="묘목 찾는 방법">
         <button type="button" aria-pressed={mode === "name"} onClick={() => { setMode("name"); setPage(0); }}>이름·초성</button>
         <button type="button" aria-pressed={mode === "purpose"} onClick={() => { setMode("purpose"); setPage(0); }}>용도</button>
@@ -64,12 +78,10 @@ export default function SpeciesBrowser({ lines, onSelect, onRemove, notice, lock
           </PopoverContent>
         </Popover></div>
         <p id="planting-month-help">{monthGuidance(month)}</p>
-      </div> : <div className="catalog-controls"><label className="search-label" htmlFor="catalog-search">묘목 이름으로 찾기</label>
-        <div className="catalog-search"><Search aria-hidden="true" /><Input id="catalog-search" type="search" autoComplete="off" maxLength={80} placeholder="예: 수국 또는 ㅅㄱ" aria-describedby="search-help" value={query} onChange={event => { setQuery(event.target.value); setInitial(event.target.value.trim() ? "all" : "ㄱ"); setPage(0); }} />{query && <Button type="button" variant="ghost" size="icon" aria-label="묘목 검색 지우기" onClick={() => chooseInitial("ㄱ")}><X /></Button>}</div>
-        <p id="search-help" className="field-help">이름이나 초성으로 검색해요.</p>
+      </div> : <div className="catalog-controls">
         <div className="initial-filter" role="group" aria-label="첫 글자로 묘목 찾기">{catalogInitials.map(value => <Button type="button" variant="ghost" key={value} className="initial-button" aria-pressed={initial === value} onClick={() => chooseInitial(value)}>{value}</Button>)}</div>
       </div>}
-      {lines.some(line => line.species.trim()) && <SelectedSpeciesSummary lines={lines} onRemove={onRemove} locked={locked} />}
+      {selectedItems.length > 0 && <SelectedSpeciesSummary lines={lines} onRemove={onRemove} locked={locked} />}
       <div className="catalog-result-intro">{mode === "purpose" && <h3>{activePurpose.title}</h3>}<p className="catalog-results-heading">{mode === "planting" ? matches.length > 0 ? "묘목을 누르면 심는 시기를 알아볼 수 있어요." : "다른 달의 묘목을 미리 알아보세요." : "눌러서 담기 · 다시 눌러 해제"}</p></div>
       <p className={notice.startsWith("한 번에 20종") || notice.startsWith("20종까지") ? "catalog-live" : "sr-only"} role="status" aria-live="polite" aria-atomic="true">{notice}</p>
       <div className="catalog-grid" id="catalog-species-list">{pageMatches.map(species => mode === "planting" ? <button key={species.id} type="button" className={`catalog-card planting-choice${selected.has(species.name) ? " selected" : ""}`} aria-haspopup="dialog" aria-label={`${species.name} 심는 시기 알아보기${selected.has(species.name) ? " · 이미 담김" : ""}`} onClick={event => { guideOpener.current = event.currentTarget; setGuideName(species.name); }}>

@@ -193,7 +193,12 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
 
   const clearProblem = (id: string) => setProblems(old => old.filter(problem => problem.id !== id));
   function focusField(id: string) {
-    requestAnimationFrame(() => document.getElementById(id)?.focus());
+    requestAnimationFrame(() => {
+      const field = document.getElementById(id);
+      const disclosure = field?.closest("details");
+      if (disclosure) disclosure.open = true;
+      field?.focus();
+    });
   }
   const updateLine = (id: number, key: keyof Omit<Line, "id">, value: string) => {
     if (locked) return;
@@ -454,21 +459,30 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
                   </div>
                   {fieldError("quantity-" + line.id)}
                 </div>
-              </div><div className="field spec-field"><Label htmlFor={`spec-${line.id}`}>희망 규격 <small>선택</small></Label><Input id={`spec-${line.id}`} maxLength={120} placeholder="예: 2년생, 키 1m" value={line.specification} onChange={e => updateLine(line.id, "specification", e.target.value)} {...fieldAttrs(`spec-${line.id}`)} />{fieldError(`spec-${line.id}`)}</div>
+              </div>
+              <details className="spec-field">
+                <summary className="quote-disclosure"><span>희망 규격 <small>{line.specification.trim() ? "입력됨" : "선택"}</small></span><ChevronDown aria-hidden="true" /></summary>
+                <div className="field quote-spec-value"><Label className="sr-only" htmlFor={`spec-${line.id}`}>희망 규격</Label><Input id={`spec-${line.id}`} maxLength={120} placeholder="예: 2년생, 키 1m" value={line.specification} onChange={e => updateLine(line.id, "specification", e.target.value)} {...fieldAttrs(`spec-${line.id}`)} />{fieldError(`spec-${line.id}`)}</div>
+              </details>
             </div>)}</div><Button className="add-line" type="button" variant="outline" disabled={lines.length >= 20} onClick={() => { const id = nextLine.current++; setLines(old => [...old, emptyLine(id)]); setNotice(""); focusField(`species-${id}`); }}><Plus />다른 묘목 추가</Button></fieldset>
             <fieldset className="quote-section-box" disabled={locked}><legend><span>2</span>상담받을 분 · 연락처</legend><div className="contact-grid">
               <div className="field"><Label htmlFor="name">성함 <small>필수</small></Label><Input id="name" autoComplete="name" required minLength={2} maxLength={50} placeholder="성함을 적어주세요" value={name} onChange={e => { setName(e.target.value); clearProblem("name"); }} {...fieldAttrs("name")} />{fieldError("name")}</div>
               <div className="field"><Label htmlFor="phone">전화번호 <small>필수</small></Label><Input id="phone" type="tel" autoComplete="tel" inputMode="tel" required maxLength={20} placeholder="010-1234-5678" value={phone} onChange={e => { setPhone(e.target.value); clearProblem("phone"); }} {...fieldAttrs("phone")} />{fieldError("phone")}</div>
-              <div className="field full"><Label htmlFor="region">배송지 <small>선택</small></Label><Input id="region" autoComplete="address-level2" maxLength={100} placeholder="예: 충북 옥천군" value={region} onChange={e => { setRegion(e.target.value); clearProblem("region"); }} {...fieldAttrs("region")} />{fieldError("region")}</div>
-              <div className="field full"><Label htmlFor="message">궁금한 점이나 요청사항 <small>선택</small></Label><Textarea id="message" maxLength={testMode ? 900 : 1000} placeholder="심을 장소, 희망 배송 시기 등을 남겨주세요." value={message} onChange={e => { setMessage(e.target.value); clearProblem("message"); }} rows={3} {...fieldAttrs("message")} />{fieldError("message")}</div>
             </div></fieldset>
-            <fieldset className="quote-section-box formal-quote-options" disabled={locked}><legend><span>3</span>공식 견적서 <small>선택</small></legend>
+            <details className="quote-section-box quote-extras">
+              <summary className="quote-disclosure"><span>배송지 · 요청사항 · 공식 견적서 <small>{region.trim() || message.trim() || formalQuote ? "입력됨" : "선택"}</small></span><ChevronDown aria-hidden="true" /></summary>
+              <fieldset className="contact-grid" aria-label="배송지와 요청사항" disabled={locked}>
+                <div className="field full"><Label htmlFor="region">배송지 <small>선택</small></Label><Input id="region" autoComplete="address-level2" maxLength={100} placeholder="예: 충북 옥천군" value={region} onChange={e => { setRegion(e.target.value); clearProblem("region"); }} {...fieldAttrs("region")} />{fieldError("region")}</div>
+                <div className="field full"><Label htmlFor="message">궁금한 점이나 요청사항 <small>선택</small></Label><Textarea id="message" maxLength={testMode ? 900 : 1000} placeholder="심을 장소, 희망 배송 시기 등을 남겨주세요." value={message} onChange={e => { setMessage(e.target.value); clearProblem("message"); }} rows={3} {...fieldAttrs("message")} />{fieldError("message")}</div>
+              </fieldset>
+              <fieldset className="formal-quote-options" disabled={locked}><legend>공식 견적서</legend>
               <label className="quote-option-check"><input type="checkbox" checked={formalQuote} onChange={e => { setFormalQuote(e.target.checked); setProblems(old => old.filter(p => !["email", "recipient"].includes(p.id))); }} /><span>공식 견적서도 받고 싶어요</span></label><p className="field-help">회사나 기관에 제출할 견적서가 필요하면 선택하세요. 상담 후 판매자가 작성해 보내드립니다.</p><Button type="button" variant="ghost" className="sample-help-button" onClick={() => setSampleOpen(true)}><FileText />견적서 예시 보기</Button>
               {formalQuote && <div className="formal-fields"><fieldset className="reply-options"><legend>견적서 받는 방법</legend>{[["sms", "문자로 이미지 받기"], ["email", "이메일로 PDF 받기"], ["both", "이메일과 문자 둘 다"]].map(([value, label]) => <label key={value}><input type="radio" name="reply-channel" value={value} checked={replyChannel === value} onChange={() => { setReplyChannel(value as "sms" | "email" | "both"); clearProblem("email"); }} /><span>{label}</span></label>)}</fieldset>
                 {replyChannel !== "sms" && <div className="field"><Label htmlFor="email">견적서 받을 이메일 <small>필수</small></Label><Input id="email" type="email" autoComplete="email" inputMode="email" maxLength={254} required placeholder="예: name@example.com" value={email} onChange={e => { setEmail(e.target.value); clearProblem("email"); }} {...fieldAttrs("email")} />{fieldError("email")}</div>}
                 <div className="field"><Label htmlFor="recipient">견적서 수신인·회사명 <small>선택</small></Label><Input id="recipient" maxLength={100} placeholder="예: ○○회사" value={recipient} onChange={e => { setRecipient(e.target.value); clearProblem("recipient"); }} {...fieldAttrs("recipient", "recipient-help")} /><p id="recipient-help" className="field-help">비워두면 입력하신 성함으로 작성해요.</p>{fieldError("recipient")}</div>
               </div>}
-            </fieldset>
+              </fieldset>
+            </details>
             <div className="honeypot" aria-hidden="true"><label htmlFor="website">Website</label><input id="website" tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} /></div>
             <div className="processing-notice"><p>{quoteProcessingNotice}</p><a href="/privacy">개인정보 처리방침</a></div>
             <div id="quote-errors" ref={errorRef} tabIndex={-1} className={error ? "form-error" : ""} role={error ? "alert" : undefined}>{error}{problems.length > 0 && <ul>{problems.map(problem => <li key={problem.id}><button type="button" onClick={() => focusField(problem.id)}>{problem.message}</button></li>)}</ul>}</div>
@@ -516,8 +530,10 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
           <span className="eyebrow">충북 옥천 · 묘목 견적 상담</span>
           <h1 id="hero-title">심고 싶은 나무,<br />견적부터 <em>편하게.</em></h1>
           <p>원하는 묘목과 수량만 알려주세요.<br />회원가입 없이 문자·메일로 견적을 보내드려요.</p>
-          <div className="hero-actions"><button type="button" className="hero-inquiry nav-action nav-inquiry" onClick={openInquiry} aria-haspopup="dialog"><MessageCircle aria-hidden="true" />문의 남기기</button></div>
-          <div className="hero-resource-actions"><Button type="button" variant="outline" className="hero-videos hero-youtube" aria-haspopup="dialog" onClick={openVideos}><svg viewBox="0 0 28 22" aria-hidden="true" focusable="false" className="hero-brand-icon"><rect x="1" y="1" width="26" height="20" rx="6" fill="#ffffff" /><path d="M11 6.5 19 11 11 15.5Z" fill="currentColor" /></svg><span>유튜브 재배 영상</span></Button><Button type="button" variant="outline" className="hero-videos hero-blog" aria-haspopup="dialog" onClick={openBlog}><FileText aria-hidden="true" /><span>묘목 정보 블로그</span></Button><Button asChild variant="outline" className="hero-videos hero-store"><a href={naverStoreUrl} target="_blank" rel="noopener noreferrer" aria-label="네이버 스토어 바로가기 · 새 창"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="hero-brand-icon"><rect x="1" y="1" width="22" height="22" rx="5" fill="#ffffff" /><path d="M7 6h3l4 6.2V6h3v12h-3l-4-6.2V18H7Z" fill="currentColor" /></svg><span>네이버 스마트스토어</span><ExternalLink className="hero-resource-external" aria-hidden="true" /></a></Button></div>
+          <div className="hero-actions">
+            <Button asChild className="hero-catalog"><a href="#trees">묘목 찾아보기 <ChevronDown aria-hidden="true" /></a></Button>
+            <button type="button" className="hero-inquiry nav-action nav-inquiry" onClick={openInquiry} aria-haspopup="dialog"><MessageCircle aria-hidden="true" />문의 남기기</button>
+          </div>
         </div>
       </section>
       <div className="journey-strip wrap" aria-label="견적 상담 순서"><span><b>1</b>묘목 고르기</span><span><b>2</b>수량·연락처 입력</span><span><b>3</b>상담 후 결정</span></div>
@@ -530,10 +546,17 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
         <aside className="quote-intro"><span className="overline">묘목 견적 상담</span><h2 id="quote-title">필요한 만큼,<br />함께 알아볼게요.</h2><p>수량은 <strong>주 단위</strong>로 적어주세요.<br />규격을 몰라도 괜찮습니다.</p><div className="intro-promise"><ShieldCheck /><p>견적 요청만으로<br /><strong>주문이나 결제가 확정되지 않아요.</strong></p></div><a href="#trees" className="back-to-trees">묘목 더 찾아보기</a></aside>
         {videoQuoteOpen ? <p className="quote-popup-placeholder">견적 팝업에서 작성 중입니다. 입력 내용은 함께 유지됩니다.</p> : quoteForm}
       </div></section>
+      <section className="nursery-resources wrap" aria-labelledby="nursery-resources-title">
+        <h2 id="nursery-resources-title">재배 자료와 스토어</h2>
+        <div className="hero-resource-actions"><Button type="button" variant="outline" className="hero-videos hero-youtube" aria-haspopup="dialog" onClick={openVideos}><svg viewBox="0 0 28 22" aria-hidden="true" focusable="false" className="hero-brand-icon"><rect x="1" y="1" width="26" height="20" rx="6" fill="#ffffff" /><path d="M11 6.5 19 11 11 15.5Z" fill="currentColor" /></svg><span>유튜브 재배 영상</span></Button><Button type="button" variant="outline" className="hero-videos hero-blog" aria-haspopup="dialog" onClick={openBlog}><FileText aria-hidden="true" /><span>묘목 정보 블로그</span></Button><Button asChild variant="outline" className="hero-videos hero-store"><a href={naverStoreUrl} target="_blank" rel="noopener noreferrer" aria-label="네이버 스토어 바로가기 · 새 창"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="hero-brand-icon"><rect x="1" y="1" width="22" height="22" rx="5" fill="#ffffff" /><path d="M7 6h3l4 6.2V6h3v12h-3l-4-6.2V18H7Z" fill="currentColor" /></svg><span>네이버 스마트스토어</span><ExternalLink className="hero-resource-external" aria-hidden="true" /></a></Button></div>
+      </section>
       <section id="questions" className="faq-section wrap"><div><span className="overline">자주 묻는 질문</span><h2>문의 전에 <br />궁금하셨나요?</h2></div><Accordion type="single" collapsible className="faq-list"><AccordionItem value="size"><AccordionTrigger>묘목 규격을 몰라도 요청할 수 있나요?</AccordionTrigger><AccordionContent>네. 묘목 이름과 필요한 수량만 적어주세요. 희망 규격은 비워두셔도 됩니다. 심을 장소와 용도를 요청사항에 남겨주시면 상담에 도움이 됩니다.</AccordionContent></AccordionItem><AccordionItem value="order"><AccordionTrigger>견적을 요청하면 바로 주문되나요?</AccordionTrigger><AccordionContent>견적 요청은 상담을 위한 문의입니다. 재고, 규격, 금액과 배송 방법을 확인하고 주문을 결정하시면 됩니다.</AccordionContent></AccordionItem><AccordionItem value="delivery"><AccordionTrigger>배송비와 배송 날짜는 어떻게 정하나요?</AccordionTrigger><AccordionContent>묘목 크기, 수량과 배송 지역에 따라 달라집니다. 접수한 요청을 확인한 후 가능한 배송 방법과 비용, 일정을 안내드립니다.</AccordionContent></AccordionItem><AccordionItem value="more"><AccordionTrigger>목록에 없는 묘목도 문의할 수 있나요?</AccordionTrigger><AccordionContent>네. 견적 요청란에 원하는 묘목 이름을 직접 적어주세요. 공급 가능 여부는 상담을 통해 확인합니다.</AccordionContent></AccordionItem></Accordion></section>
     </main>
     <footer className="site-footer"><div className="wrap footer-inner"><div><div className="footer-brand-row"><a href="#home" className="brand" aria-label="나무팜 홈 · 견적 입력 초기화" aria-haspopup="dialog" onClick={event => { event.preventDefault(); requestQuoteReset("home"); }}><Sprout /><span>나무팜<small>NAMUFARM</small></span></a><div className="footer-business"><span>{businessInfo.name} · 대표 {businessInfo.representative}</span><span>사업자등록번호 {businessInfo.number}</span><span>주소 {businessInfo.location}</span></div></div><p>당신의 내일에, 푸르름을 더합니다.</p></div><div><div className="footer-phone-row"><a href={`tel:${businessInfo.mobile.replaceAll("-", "")}`}>전화 상담 {businessInfo.mobile}</a><span aria-hidden="true">/</span><a href={`tel:${businessInfo.phone.replaceAll("-", "")}`}>대표전화 {businessInfo.phone}</a></div><a href="/privacy">개인정보 처리방침</a><small>© {new Date().getFullYear()} NAMUFARM</small></div></div></footer>
-    <div className={`mobile-cta ${!pastHero || atForm || reviewOpen || success || menuOpen || videoOpen || videoQuoteOpen || blogOpen || inquiryOpen || pickerLineId !== null || sampleOpen || testNoticeOpen ? "is-hidden" : ""}`} role="region" aria-label="빠른 상담"><span><strong>{count ? `담은 묘목 ${count}종` : "필요한 묘목을 알려주세요"}</strong><small>{count ? "계속 고르셔도 됩니다" : "결제 없이 견적 상담"}</small></span><div className="mobile-cta-actions"><Button type="button" variant="outline" className="mobile-inquiry" aria-haspopup="dialog" onClick={openInquiry}><MessageCircle aria-hidden="true" />문의 남기기</Button><Button asChild><a href="#quote">{count ? `수량 입력 (${count}종)` : "견적 바로 작성"}</a></Button></div></div>
+    <div className={`mobile-cta ${!pastHero || atForm || reviewOpen || success || menuOpen || videoOpen || videoQuoteOpen || blogOpen || inquiryOpen || pickerLineId !== null || sampleOpen || testNoticeOpen ? "is-hidden" : ""}`} role="region" aria-label="빠른 견적 작성">
+      {count > 0 && <span><strong>묘목 {count}종 담김</strong></span>}
+      <div className="mobile-cta-actions"><Button asChild><a href="#quote">{count ? "수량 입력하기" : "견적 바로 작성"}</a></Button></div>
+    </div>
     <CustomerInquiryDialog open={inquiryOpen} onOpenChange={setInquiryOpen} opener={inquiryOpener} />
     <VideoLibraryDialog open={videoOpen} onOpenChange={setVideoOpen} opener={videoOpener} onRequestQuote={openVideoQuote} quoteOpen={videoQuoteOpen} quoteLocked={locked} />
     <Dialog open={videoQuoteOpen} onOpenChange={setVideoQuoteOpen}>
