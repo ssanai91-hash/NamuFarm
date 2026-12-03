@@ -13,12 +13,12 @@
 | 기존 deploymentId | `AKfycbzY7JKzXYmS9APLNFDt15k8dv09zb4EXKFHOOv_T1vpFmkr6TLwbqGznGLgpd2cIVgD` |
 | 기존 `/exec` URL | `https://script.google.com/macros/s/AKfycbzY7JKzXYmS9APLNFDt15k8dv09zb4EXKFHOOv_T1vpFmkr6TLwbqGznGLgpd2cIVgD/exec` |
 | `.clasp.json` | 저장소 루트, rootDir=`server/quote-requests`, scriptExtensions=`[".gs"]` |
-| `.claspignore` | rootDir 기준 전체 제외 후 최상위 `.gs` 16개+기존 manifest만 허용 |
+| `.claspignore` | rootDir 기준 전체 제외 후 최상위 `.gs` 17개+기존 manifest만 허용(2026-12-03 다음 버전) |
 | manifest | 기존 `server/quote-requests/appsscript.json` 내용 그대로. 프로젝트/GCP·인증·scope·서비스 설정을 연결 때문에 바꾸지 않음 |
 
 위 ID의 저장소 근거는 [기존 복구 기록](GOOGLE_SERVER_RECOVERY_20261009.md), Android `app/build.gradle.kts`, PC `desktop/namufarm_desktop/api.py`다. 운영 ID 매핑을 실제로 확인했다는 의미는 아니다.
 
-`.claspignore`에 없는 새 `.gs` 파일은 업로드되지 않는다. 새 운영 소스를 추가/삭제하면 허용 목록을 함께 검토한다. tests/·문서·Android·PC 파일은 업로드 대상이 아니다. 현재 포함 목록은 계획 문서의 17개와 같으며 `QuoteCompaction.gs`·`ServerMaintenance.gs`도 포함한다.
+`.claspignore`에 없는 새 `.gs` 파일은 업로드되지 않는다. 새 운영 소스를 추가/삭제하면 허용 목록을 함께 검토한다. tests/·문서·Android·PC 파일은 업로드 대상이 아니다. 2026-12-03 다음 버전에는 기존 계획의 17개에 `SellerQuoteNotifications.gs`를 더해 총 18개다. `QuoteCompaction.gs`·`ServerMaintenance.gs`도 유지한다. 이 추가는 코드 준비이며 운영 업로드·배포·활성화는 하지 않았다. 판매자 문자 설정은 [별도 절차](SELLER_QUOTE_SMS.md)를 따른다.
 
 ## 도구와 인증
 
@@ -53,7 +53,7 @@ clasp --user namufarm-owner login
 clasp --project .clasp.json --ignore .claspignore show-file-status --json
 ```
 
-`filesToPush`가 `server/quote-requests/` 아래 의도한 17개인지 확인한다. `untrackedFiles`로 표시된 문서/tests는 clasp 업로드 제외 목록이며 Git 미추적 상태를 뜻하지 않는다. `--allow-symlinks`나 다른 `--ignore`/`--project` 경로로 대상을 우회하지 않는다. 예시는 루트 두 파일을 명시해 셸의 clasp_config_project/clasp_config_ignore 재정의에 의해 다른 대상이 선택되지 않도록 했다.
+`filesToPush`가 `server/quote-requests/` 아래 의도한 18개인지 확인한다. `untrackedFiles`로 표시된 문서/tests는 clasp 업로드 제외 목록이며 Git 미추적 상태를 뜻하지 않는다. `--allow-symlinks`나 다른 `--ignore`/`--project` 경로로 대상을 우회하지 않는다. 예시는 루트 두 파일을 명시해 셸의 clasp_config_project/clasp_config_ignore 재정의에 의해 다른 대상이 선택되지 않도록 했다.
 
 2026-11-19 이 로컬 목록은 실제 CLI로 확인했다. 신규 `.gs`/manifest 누락이나 tests/다른 앱 포함을 발견하면 업로드하지 말고 설정부터 바로잡는다.
 
