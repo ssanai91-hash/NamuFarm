@@ -14,6 +14,16 @@ function sellerQuoteSmsSettings_() {
     ready:settings.configured && /^0\d{8,10}$/.test(to) && Number.isFinite(since)});
 }
 
+function sellerQuoteSmsScanContext_(settings) {
+  return String(settings.since)+':'+hash_(settings.to)+':'+hash_(settings.senderPhone);
+}
+function sellerQuoteSmsScanFresh_(props,settings,now) {
+  const next=Number(props.getProperty('SELLER_SMS_NEXT_SCAN')||0);
+  return props.getProperty('SELLER_SMS_SCANNED_SEQUENCE')===String(props.getProperty('LAST_SEQUENCE')||'0') &&
+    props.getProperty('SELLER_SMS_SCAN_CONTEXT')===sellerQuoteSmsScanContext_(settings) &&
+    Number.isFinite(next) && now<next && next<=now+3600000;
+}
+
 /** Owner only, AFTER a separately requested deployment and recipient verification.
  * Creates only the alert journal and a dedicated minute trigger. Sends nothing itself.
  * A first enable/re-enable starts NOW, so old quotes never become a notification backlog.
@@ -25,8 +35,10 @@ function setupSellerQuoteSmsNotifications() {
     sellerQuoteSmsRows_(namedSheet_(SELLER_SMS_SHEET,SELLER_SMS_HEADERS,true));
     if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='dispatchSellerQuoteSmsNotifications'))
       ScriptApp.newTrigger('dispatchSellerQuoteSmsNotifications').timeBased().everyMinutes(1).create();
-    if(!settings.enabled || !Number.isFinite(settings.since))
+    if(!settings.enabled || !Number.isFinite(settings.since)){
       props.setProperty('SELLER_SMS_STARTED_AT',new Date().toISOString());
+      props.deleteProperty('SELLER_SMS_SCAN_CONTEXT');
+    }
     props.setProperty('SELLER_SMS_ENABLED','1');
     return {enabled:true,startedAt:props.getProperty('SELLER_SMS_STARTED_AT')};
   });
@@ -71,11 +83,12 @@ function sellerQuoteSmsSources_() {
     id:String(row[0]),receipt:String(row[16]),created:String(row[2]),status:row[9]}));
 }
 
-/** Persist a unique attempt BEFORE network I/O. A stale/uncertain attempt is never re-sent. */
-function claimSellerQuoteSms_() {
+/** Persist a unique attempt BEFORE network I/O. Reuse this run's read-only quote snapshot. */
+function claimSellerQuoteSms_(scan) {
   return lock_(() => {
     const settings=sellerQuoteSmsSettings_();
-    if(!settings.enabled || !settings.ready)return null;
+    if(!settings.enabled || !settings.ready || sellerQuoteSmsScanContext_(settings)!==scan.context)return null;
+    const props=PropertiesService.getScriptProperties();
     const sheet=namedSheet_(SELLER_SMS_SHEET,SELLER_SMS_HEADERS,false);
     const entries=sellerQuoteSmsRows_(sheet),now=Date.now(),timestamp=new Date(now).toISOString();
     const seen=new Set(entries.map(entry=>String(entry.row[0])));
@@ -84,14 +97,21 @@ function claimSellerQuoteSms_() {
       .forEach(entry=>{
         const row=entry.row.slice();row[3]='UNKNOWN';row[6]=timestamp;row[9]='INTERRUPTED';
         quoteWriteVerified_(sheet,entry.index+2,row);
+        entry.row=row;
       });
     // The committed quote itself is the durable pending item: an interrupted scan
     // needs no cursor advance and finds the same receipt on the next minute tick.
-    const candidate=sellerQuoteSmsSources_().filter(item=>{
+    const candidate=scan.sources.filter(item=>{
       const created=Date.parse(item.created);
       return item.status==='신규' && created>=settings.since && created<=now &&
         created+QUOTE_RETENTION_MS>now && !seen.has(item.id) && !receipts.has(item.receipt);
     }).sort((a,b)=>Date.parse(a.created)-Date.parse(b.created) || a.id.localeCompare(b.id))[0];
+    // Only cache the sequence captured BEFORE the snapshot, never a newer receipt's
+    // sequence. Keep polling while work may remain, including a budget/interruption exit.
+    const next=candidate?now+60000:entries.filter(entry=>entry.row[3]==='SENDING')
+      .reduce((time,entry)=>Math.min(time,Date.parse(entry.row[5])+600000),now+3600000);
+    props.setProperties({SELLER_SMS_SCANNED_SEQUENCE:scan.sequence,
+      SELLER_SMS_SCAN_CONTEXT:scan.context,SELLER_SMS_NEXT_SCAN:String(next)},false);
     if(!candidate)return null;
     const receipt=RFQ_RECEIPT_PATTERN.exec(candidate.receipt);
     assert_(UUID_PATTERN.test(candidate.id) && receipt &&
@@ -170,9 +190,22 @@ function dispatchSellerQuoteSms_() {
   if(!settings.ready){
     console.warn(JSON.stringify({event:'seller_quote_sms',code:'NOT_CONFIGURED'}));return;
   }
+  // Idle ticks read only Script Properties: no ScriptLock and no Sheet I/O.
+  const props=PropertiesService.getScriptProperties();
+  if(sellerQuoteSmsScanFresh_(props,settings,Date.now()))return;
+  // Take a short commit barrier before the snapshot, then release the common lock
+  // for all annual-workbook reads. Concurrent writes leave the captured sequence old.
+  const scan=lock_(() => {
+    const current=sellerQuoteSmsSettings_();
+    if(!current.enabled || !current.ready || sellerQuoteSmsScanFresh_(props,current,Date.now()))return null;
+    return {sequence:String(props.getProperty('LAST_SEQUENCE')||'0'),
+      context:sellerQuoteSmsScanContext_(current)};
+  });
+  if(!scan)return;
+  scan.sources=sellerQuoteSmsSources_(); // At most once per invocation, outside ScriptLock.
   const started=Date.now();
   for(let count=0;count<5 && Date.now()-started<45000;count++){
-    const job=claimSellerQuoteSms_();if(!job)return;
+    const job=claimSellerQuoteSms_(scan);if(!job)return;
     finishSellerQuoteSms_(job,sendSellerQuoteSms_(job));
   }
 }
