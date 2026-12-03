@@ -101,6 +101,7 @@ function annualActiveBook_(kind,year){
   },null,{fields:'id'});
   assert_(entry && entry.id,'NOT_READY');
   const book=SpreadsheetApp.openById(entry.id);
+  book.setSpreadsheetTimeZone('Asia/Seoul');
   annualEnsureTabs_(book,kind);
   registry[key]={id:entry.id};
   props.setProperty('TWO_BOOK_REGISTRY',JSON.stringify(registry));

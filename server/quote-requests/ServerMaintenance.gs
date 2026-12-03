@@ -23,23 +23,27 @@ function quoteIntakeLimit_(body,request){
 }
 /** Owner runs in December (or anytime in advance). No existing rows are moved. */
 function prepareNextYearLedgers(){
-  return lock_(()=>{
-    assert_(!NAMUFARM_WEB_REQUEST,'UNAUTHORIZED');
-    assert_(annualLedgersEnabled_(),'NOT_READY');
-    const year=String(Number(seoulDay_(Date.now()).slice(0,4))+1);
-    annualLedgerBook_('quote',year);annualLedgerBook_('order',year);
-    if(PropertiesService.getScriptProperties().getProperty('INQUIRY_SETUP')==='1')inquirySheet_(year,true);
-    return {ready:true,year:year};
-  });
+  return prepareAnnualLedgers_(1);
 }
 /** Owner may repair the current year after a missed December preparation. */
 function prepareCurrentYearLedgers(){
+  return prepareAnnualLedgers_(0);
+}
+function prepareAnnualLedgers_(yearOffset){
+  assert_(!NAMUFARM_WEB_REQUEST,'UNAUTHORIZED');
   return lock_(()=>{
-    assert_(!NAMUFARM_WEB_REQUEST && annualLedgersEnabled_(),'NOT_READY');
-    const year=seoulDay_(Date.now()).slice(0,4);
-    annualLedgerBook_('quote',year);annualLedgerBook_('order',year);
-    if(PropertiesService.getScriptProperties().getProperty('INQUIRY_SETUP')==='1')inquirySheet_(year,true);
-    return {ready:true,year:year};
+    assert_(annualLedgersEnabled_(),'NOT_READY');
+    const year=String(Number(seoulDay_(Date.now()).slice(0,4))+yearOffset);
+    const quote=annualLedgerBook_('quote',year),order=annualLedgerBook_('order',year);
+    if(!twoBookActive_()){
+      annualEnsureTabs_(quote,'quote');
+      annualEnsureTabs_(order,'order');
+    }
+    const inquiryEnabled=PropertiesService.getScriptProperties().getProperty('INQUIRY_SETUP')==='1';
+    const inquiry=inquiryEnabled?inquirySheet_(year,true).getParent().getName():null;
+    const result={ready:true,year:year,quote:quote.getName(),order:order.getName(),inquiry:inquiry};
+    console.log(JSON.stringify(result));
+    return result;
   });
 }
 /** Redeployment alone does not replace installed triggers. Owner runs once. */

@@ -227,9 +227,13 @@ function confirmQuotePayment_(body){
     const records=saleRecords_(),existing=records.find(r=>r.row[0]===number);
     const sale={sourceRequestId:body.requestId,metadata:{orderNumber:number},expectedRevision:state.revision,quoteFingerprint:state.fingerprint,
       amount:body.amount};
-    reserveSaleSource_(sale,records,existing,false);reserveSaleSource_(sale,records,existing,true);
+    reserveSaleSource_(sale,records,existing,false);
+    const confirmedAt=new Date();
+    // Check the same KST month the new order will use before recording payment.
+    if(!existing && annualLedgersEnabled_())newSaleSheet_({paidAt:confirmedAt.getTime()});
+    reserveSaleSource_(sale,records,existing,true);
     state.payment={operationId:body.operationId,orderNumber:number,revision:state.revision,fingerprint:state.fingerprint,
-      amount:body.amount,confirmedAt:new Date().toISOString()};
+      amount:body.amount,confirmedAt:confirmedAt.toISOString()};
     return {quote:confirmedWrite_(record,raw,'입금확인'),payment:state.payment,duplicate:false};
   });
 }
