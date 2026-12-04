@@ -2542,6 +2542,33 @@ body { background:#ffffff; }
 
 /* Compact selection cards: one tap target, no separate action row. */
 .catalog-main > .catalog-grid { row-gap: .5rem; }
+.catalog-item { display: grid; align-content: start; min-width: 0; gap: .3rem; }
+.catalog-quantity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .4rem;
+  padding-right: .35rem;
+  color: var(--forest);
+  font-weight: 700;
+}
+.catalog-quantity input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding-inline: .6rem;
+  border-color: #8a9b8d;
+  background: #fff;
+  font-size: 1rem;
+}
+.catalog-quantity-link {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  color: var(--forest);
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
 .catalog-grid .catalog-card {
   position: relative;
   flex-direction: row;
