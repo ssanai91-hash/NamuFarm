@@ -200,6 +200,28 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
       field?.focus();
     });
   }
+  function moveToQuoteStep(id: string, block: ScrollLogicalPosition) {
+    requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      if (!target) return;
+      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block, behavior });
+    });
+  }
+  function addManualLine() {
+    if (locked) return;
+    const empty = lines.find(isEmptyLine);
+    if (empty) {
+      focusField(`species-${empty.id}`);
+      return;
+    }
+    if (lines.length >= 20) return;
+    const id = nextLine.current++;
+    setLines(old => [...old, emptyLine(id)]);
+    setNotice("");
+    focusField(`species-${id}`);
+  }
   const updateLine = (id: number, key: keyof Omit<Line, "id">, value: string) => {
     if (locked) return;
     clearProblem(`${key === "specification" ? "spec" : key}-${id}`);
@@ -226,13 +248,18 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
     setRemoved(null);
     setSuccess(null);
     setPickerLineId(null);
+    moveToQuoteStep(`quantity-field-${id}`, "center");
   }
   function selectSpecies(species: string) {
     if (locked) return;
     const result = toggleCatalogLine(lines, species, nextLine.current++);
     setLines(result.lines); setNotice(result.notice); setProblems([]);
     setRemoved(result.removed.length ? { lines: result.removed, label: species } : null);
-    if (result.added) setSuccess(null);
+    if (result.added) {
+      setSuccess(null);
+      const added = result.lines.find(line => line.species.trim() === species);
+      if (added) moveToQuoteStep(`quantity-field-${added.id}`, "center");
+    }
   }
   function addVideoSpecies(video: VideoResource, species: string, focus = false) {
     const result = stageVideoQuote(lines, video, species, nextLine.current++, locked);
@@ -390,6 +417,7 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
   const total = lines.reduce((n, line) => n + (Number.isSafeInteger(Number(line.quantity)) && Number(line.quantity) > 0 ? Number(line.quantity) : 0), 0);
   const pendingQuantityLines = lines.filter(line => line.species.trim() && !hasValidQuantity(line.quantity));
   const hasInvalidQuantity = pendingQuantityLines.some(line => line.quantity.trim());
+  const canAddLine = lines.length < 20 || lines.some(isEmptyLine);
 
   // One form instance shares validation, pending receipts and submission across both locations.
   const quoteForm = (
@@ -439,7 +467,7 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
                   </div>
                   {fieldError("species-" + line.id)}
                 </div>
-                <div className="field quantity-field">
+                <div id={`quantity-field-${line.id}`} className="field quantity-field" tabIndex={-1} role="group" aria-label={`${line.species.trim() || `품목 ${index + 1}`} 수량`}>
                   <Label htmlFor={"quantity-" + line.id}>수량 <small>필수 · 주 단위</small></Label>
                   <div className="quantity-stepper">
                     <Button type="button" className="quantity-step-button" aria-label={"품목 " + (index + 1) + " 수량 줄이기"} disabled={!line.quantity || Number(line.quantity) <= 1} onClick={() => stepQuantity(line.id, -1)}>
@@ -464,7 +492,10 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
                 <summary className="quote-disclosure"><span>희망 규격 <small>{line.specification.trim() ? "입력됨" : "선택"}</small></span><ChevronDown aria-hidden="true" /></summary>
                 <div className="field quote-spec-value"><Label className="sr-only" htmlFor={`spec-${line.id}`}>희망 규격</Label><Input id={`spec-${line.id}`} maxLength={120} placeholder="예: 2년생, 키 1m" value={line.specification} onChange={e => updateLine(line.id, "specification", e.target.value)} {...fieldAttrs(`spec-${line.id}`)} />{fieldError(`spec-${line.id}`)}</div>
               </details>
-            </div>)}</div><Button className="add-line" type="button" variant="outline" disabled={lines.length >= 20} onClick={() => { const id = nextLine.current++; setLines(old => [...old, emptyLine(id)]); setNotice(""); focusField(`species-${id}`); }}><Plus />다른 묘목 추가</Button></fieldset>
+            </div>)}</div>
+              <Button className="add-line" type="button" variant="outline" disabled={!canAddLine} onClick={videoQuoteOpen ? addManualLine : () => moveToQuoteStep("trees-title", "start")}><Plus aria-hidden="true" />다른 묘목 추가</Button>
+              {!videoQuoteOpen && <Button className="quote-manual-add" type="button" variant="link" disabled={!canAddLine} onClick={addManualLine}>목록에 없는 묘목 직접 입력</Button>}
+            </fieldset>
             <fieldset className="quote-section-box" disabled={locked}><legend><span>2</span>상담받을 분 · 연락처</legend><div className="contact-grid">
               <div className="field"><Label htmlFor="name">성함 <small>필수</small></Label><Input id="name" autoComplete="name" required minLength={2} maxLength={50} placeholder="성함을 적어주세요" value={name} onChange={e => { setName(e.target.value); clearProblem("name"); }} {...fieldAttrs("name")} />{fieldError("name")}</div>
               <div className="field"><Label htmlFor="phone">전화번호 <small>필수</small></Label><Input id="phone" type="tel" autoComplete="tel" inputMode="tel" required maxLength={20} placeholder="010-1234-5678" value={phone} onChange={e => { setPhone(e.target.value); clearProblem("phone"); }} {...fieldAttrs("phone")} />{fieldError("phone")}</div>
@@ -537,7 +568,7 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
         </div>
       </section>
       <div className="journey-strip wrap" aria-label="견적 상담 순서"><span><b>1</b>묘목 고르기</span><span><b>2</b>수량·연락처 입력</span><span><b>3</b>상담 후 결정</span></div>
-      <SpeciesBrowser key={catalogRevision} lines={lines} onSelect={selectSpecies} onQuantityChange={(id, value) => updateLine(id, "quantity", value)} onRemove={removeLine} notice={notice} locked={locked} />
+      <SpeciesBrowser key={catalogRevision} lines={lines} onSelect={selectSpecies} onRemove={removeLine} notice={notice} locked={locked} />
       <section id="quote" className="quote-section" aria-labelledby="quote-title quote-mobile-title"><div className="quote-layout wrap">
         <div className="quote-mobile-intro">
           <h2 id="quote-mobile-title">묘목 견적 상담</h2>
@@ -555,7 +586,7 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
     <footer className="site-footer"><div className="wrap footer-inner"><div><div className="footer-brand-row"><a href="#home" className="brand" aria-label="나무팜 홈 · 견적 입력 초기화" aria-haspopup="dialog" onClick={event => { event.preventDefault(); requestQuoteReset("home"); }}><Sprout /><span>나무팜<small>NAMUFARM</small></span></a><div className="footer-business"><span>{businessInfo.name} · 대표 {businessInfo.representative}</span><span>사업자등록번호 {businessInfo.number}</span><span>주소 {businessInfo.location}</span></div></div><p>당신의 내일에, 푸르름을 더합니다.</p></div><div><div className="footer-phone-row"><a href={`tel:${businessInfo.mobile.replaceAll("-", "")}`}>전화 상담 {businessInfo.mobile}</a><span aria-hidden="true">/</span><a href={`tel:${businessInfo.phone.replaceAll("-", "")}`}>대표전화 {businessInfo.phone}</a></div><a href="/privacy">개인정보 처리방침</a><small>© {new Date().getFullYear()} NAMUFARM</small></div></div></footer>
     <div className={`mobile-cta ${!pastHero || atForm || reviewOpen || success || menuOpen || videoOpen || videoQuoteOpen || blogOpen || inquiryOpen || pickerLineId !== null || sampleOpen || testNoticeOpen ? "is-hidden" : ""}`} role="region" aria-label="빠른 견적 작성">
       {count > 0 && <span><strong>묘목 {count}종 담김</strong></span>}
-      <div className="mobile-cta-actions"><Button asChild><a href="#quote">견적 작성하기</a></Button></div>
+      <div className="mobile-cta-actions"><Button asChild><a href="#quote">{count ? "수량 입력하기" : "견적 바로 작성"}</a></Button></div>
     </div>
     <CustomerInquiryDialog open={inquiryOpen} onOpenChange={setInquiryOpen} opener={inquiryOpener} />
     <VideoLibraryDialog open={videoOpen} onOpenChange={setVideoOpen} opener={videoOpener} onRequestQuote={openVideoQuote} quoteOpen={videoQuoteOpen} quoteLocked={locked} />
