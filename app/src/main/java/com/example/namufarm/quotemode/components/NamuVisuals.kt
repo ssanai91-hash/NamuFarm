@@ -1,5 +1,7 @@
 package com.example.namufarm.quotemode.components
 
+import com.example.namufarm.ui.theme.NamuColors
+import com.example.namufarm.ui.theme.namuTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -56,17 +58,21 @@ private val LawnIcon = lineIcon("lawn", "M7 20h10M10 20c5.5-2.5.8-6.4 3-10",
 private val TreeIcon = lineIcon("tree", "M12 3 7 10h3l-4 6h12l-4-6h3zM12 16v5")
 private val SproutIcon = lineIcon("sprout", "M12 21v-8M12 13c0-4 3-6 7-6 0 4-3 6-7 6zM12 15c0-3-2.5-5-6-5 0 3 2.5 5 6 5z")
 
-internal class NamuVisual(val background: Color, val ink: Color, val icon: ImageVector)
+/** Light-mode tile colours; the dark pair is looked up each time so tiles follow the display choice. */
+internal class NamuVisual(private val backgroundTone: Long, private val inkTone: Long, val icon: ImageVector) {
+    val background get() = namuTone(backgroundTone)
+    val ink get() = namuTone(inkTone)
+}
 
 /** 묘목 용도(홈페이지와 같은 분류)별 색. 용도가 없으면 회녹색 나무. */
 private val PURPOSE_VISUALS = mapOf(
-    "열매" to NamuVisual(Color(0xFFFBE5D8), Color(0xFFC2410C), FruitIcon),
-    "꽃" to NamuVisual(Color(0xFFFBE3EB), Color(0xFFBE185D), FlowerIcon),
-    "울타리" to NamuVisual(Color(0xFFE1EFDD), Color(0xFF2F6B2F), HedgeIcon),
-    "그늘" to NamuVisual(Color(0xFFDDEDE4), Color(0xFF1E6B4A), ShadeIcon),
-    "정원" to NamuVisual(Color(0xFFE1ECF5), Color(0xFF1D4F91), GardenIcon),
-    "잔디" to NamuVisual(Color(0xFFECF3D5), Color(0xFF4D7C0F), LawnIcon))
-private val DEFAULT_PURPOSE = NamuVisual(Color(0xFFEEF1EE), Color(0xFF4A5A52), TreeIcon)
+    "열매" to NamuVisual(0xFFFBE5D8, 0xFFC2410C, FruitIcon),
+    "꽃" to NamuVisual(0xFFFBE3EB, 0xFFBE185D, FlowerIcon),
+    "울타리" to NamuVisual(0xFFE1EFDD, 0xFF2F6B2F, HedgeIcon),
+    "그늘" to NamuVisual(0xFFDDEDE4, 0xFF1E6B4A, ShadeIcon),
+    "정원" to NamuVisual(0xFFE1ECF5, 0xFF1D4F91, GardenIcon),
+    "잔디" to NamuVisual(0xFFECF3D5, 0xFF4D7C0F, LawnIcon))
+private val DEFAULT_PURPOSE = NamuVisual(0xFFEEF1EE, 0xFF4A5A52, TreeIcon)
 
 /** Saved category first; otherwise the same name list the editor uses for suggestions ("감(대봉)" → 감). */
 internal fun speciesVisual(name: String, category: String? = null): NamuVisual {
@@ -77,12 +83,12 @@ internal fun speciesVisual(name: String, category: String? = null): NamuVisual {
 
 /** 업무 단어: same colour and shape wherever the word appears. */
 internal enum class NamuConcept(val visual: NamuVisual) {
-    QUOTE(NamuVisual(Color(0xFFFDE7D6), Color(0xFFB45309), Icons.AutoMirrored.Outlined.ReceiptLong)),
-    INQUIRY(NamuVisual(Color(0xFFE0EDF9), Color(0xFF1D4F91), Icons.AutoMirrored.Outlined.Chat)),
-    SALE(NamuVisual(Color(0xFFF7E1EC), Color(0xFF9D174D), Icons.Outlined.Handshake)),
-    FARM(NamuVisual(Color(0xFFDDF0EE), Color(0xFF0B5F56), Icons.Outlined.Storefront)),
-    SPECIES(NamuVisual(Color(0xFFE6F2DF), Color(0xFF2F6B2F), SproutIcon)),
-    STOCK(NamuVisual(Color(0xFFFDF1D2), Color(0xFF8A5300), Icons.Outlined.Inventory2))
+    QUOTE(NamuVisual(0xFFFDE7D6, 0xFFB45309, Icons.AutoMirrored.Outlined.ReceiptLong)),
+    INQUIRY(NamuVisual(0xFFE0EDF9, 0xFF1D4F91, Icons.AutoMirrored.Outlined.Chat)),
+    SALE(NamuVisual(0xFFF7E1EC, 0xFF9D174D, Icons.Outlined.Handshake)),
+    FARM(NamuVisual(0xFFDDF0EE, 0xFF0B5F56, Icons.Outlined.Storefront)),
+    SPECIES(NamuVisual(0xFFE6F2DF, 0xFF2F6B2F, SproutIcon)),
+    STOCK(NamuVisual(0xFFFDF1D2, 0xFF8A5300, Icons.Outlined.Inventory2))
 }
 
 @Composable
@@ -96,22 +102,22 @@ internal fun NamuIconTile(visual: NamuVisual, size: Dp = 44.dp, modifier: Modifi
 internal fun NamuSpeciesTile(name: String, category: String? = null, size: Dp = 44.dp) =
     NamuIconTile(speciesVisual(name, category), size)
 
-private val AVATAR_COLORS = listOf(Color(0xFFFDE7D6) to Color(0xFFB45309), Color(0xFFE0EDF9) to Color(0xFF1D4F91),
-    Color(0xFFE6F2DF) to Color(0xFF2F6B2F), Color(0xFFF7E1EC) to Color(0xFF9D174D),
-    Color(0xFFEDE7F8) to Color(0xFF5B3C9E), Color(0xFFDDF0EE) to Color(0xFF0B5F56))
+private val AVATAR_COLORS = listOf(0xFFFDE7D6 to 0xFFB45309, 0xFFE0EDF9 to 0xFF1D4F91,
+    0xFFE6F2DF to 0xFF2F6B2F, 0xFFF7E1EC to 0xFF9D174D,
+    0xFFEDE7F8 to 0xFF5B3C9E, 0xFFDDF0EE to 0xFF0B5F56)
 
 /** 농원 첫 글자 동그라미. The colour is derived from the name, so a farm always keeps its colour. */
 @Composable
 internal fun NamuFarmAvatar(name: String, size: Dp = 44.dp) {
     val (bg, ink) = AVATAR_COLORS[Math.floorMod(name.fold(0) { h, c -> h * 31 + c.code }, AVATAR_COLORS.size)]
-    Box(Modifier.size(size).background(bg, CircleShape), contentAlignment = Alignment.Center) {
-        Text(name.trim().take(1), fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.ExtraBold, color = ink)
+    Box(Modifier.size(size).background(namuTone(bg), CircleShape), contentAlignment = Alignment.Center) {
+        Text(name.trim().take(1), fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.ExtraBold, color = namuTone(ink))
     }
 }
 
 /** Small concept icon + text, e.g. [상자] 270주. */
 @Composable
-internal fun NamuCountChip(concept: NamuConcept, text: String, color: Color = Color(0xFF4A5A52), bold: Boolean = false) {
+internal fun NamuCountChip(concept: NamuConcept, text: String, color: Color = namuTone(0xFF4A5A52), bold: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         NamuIconTile(concept.visual, 20.dp)
         Text(text, fontSize = 14.sp, color = color, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
@@ -125,7 +131,7 @@ internal fun NamuSummaryBand(visual: NamuVisual, title: String, modifier: Modifi
     Row(modifier.fillMaxWidth().background(visual.background.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
         .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(44.dp).background(Color.White, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).background(NamuColors.surface, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
             Icon(visual.icon, null, Modifier.size(24.dp), tint = visual.ink)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -135,4 +141,4 @@ internal fun NamuSummaryBand(visual: NamuVisual, title: String, modifier: Modifi
     }
 }
 
-private val NamuColorsText = Color(0xFF1F2A26)
+private val NamuColorsText get() = namuTone(0xFF1F2A26)

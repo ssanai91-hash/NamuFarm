@@ -1,5 +1,6 @@
 package com.example.namufarm.ui.farm
 
+import com.example.namufarm.ui.theme.namuTone
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,12 +38,12 @@ internal fun StockSpecificationList(state: ManagementUiState, onBack: () -> Unit
                             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stockSpec(row.age, row.size).ifBlank { "규격 없음" }, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 Text("${farmNumber(row.quantity)}주" + if (low) " 남음" else "", fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold, color = if (low) Color(0xFF9A2A22) else NamuColors.text)
+                                    fontWeight = FontWeight.Bold, color = if (low) namuTone(0xFF9A2A22) else NamuColors.text)
                             }
                             Text(listOf(row.plantType, row.quality).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "타입·품질 없음" },
-                                fontSize = 14.sp, color = Color(0xFF4A5A52))
+                                fontSize = 14.sp, color = namuTone(0xFF4A5A52))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("도매 ${farmNumber(row.wholesalePrice)}원 · 소매", fontSize = 14.sp, color = Color(0xFF4A5A52), modifier = Modifier.weight(1f, fill = false))
+                                Text("도매 ${farmNumber(row.wholesalePrice)}원 · 소매", fontSize = 14.sp, color = namuTone(0xFF4A5A52), modifier = Modifier.weight(1f, fill = false))
                                 Text("${farmNumber(row.retailPrice)}원", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             }
                         }

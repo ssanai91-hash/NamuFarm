@@ -1,5 +1,6 @@
 package com.example.namufarm.quotemode
 
+import com.example.namufarm.ui.theme.NamuColors
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -132,7 +133,7 @@ internal fun ConfirmedQuoteSessionDialog(saved: QuoteWorkflowRecord, workflow: Q
                 latest = latest?.copy(status = "견적발송완료")
             }
         })
-    if (choosing) AlertDialog(onDismissRequest = { choosing = false }, containerColor = Color.White,
+    if (choosing) AlertDialog(onDismissRequest = { choosing = false }, containerColor = NamuColors.surface,
         title = { Text("다른 기기에서 수정한 견적", fontWeight = FontWeight.Bold) },
         text = { Text("PC 나피나 다른 휴대폰에서 이 견적을 수정했고, 이 휴대폰의 내용과 다릅니다.\n\n" +
             "사용할 내용을 선택해주세요. 선택하지 않은 내용도 기록으로 남습니다.", fontSize = 16.sp) },
@@ -144,7 +145,7 @@ internal fun ConfirmedQuoteSessionDialog(saved: QuoteWorkflowRecord, workflow: Q
             Text("이 휴대폰 수정본 저장", fontSize = 16.sp) } })
     if (paying) {
         val amount = runCatching { sharedAmount(current.draft) }.getOrNull()
-        AlertDialog(onDismissRequest = { paying = false }, containerColor = Color.White,
+        AlertDialog(onDismissRequest = { paying = false }, containerColor = NamuColors.surface,
             title = { Text("입금확인", fontWeight = FontWeight.Bold) },
             text = { Text("고객 입금을 확인했나요?\n" + (amount?.let { "금액 ${String.format("%,d", it)}원\n" } ?: "") +
                 "\n서버에 먼저 입금확인을 기록한 뒤 매매 주문을 만듭니다. 다른 기기에서는 같은 견적을 다시 입금확인할 수 없습니다.",

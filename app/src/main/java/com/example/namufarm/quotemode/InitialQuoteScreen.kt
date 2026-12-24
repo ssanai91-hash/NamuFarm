@@ -135,7 +135,7 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
     val hiddenConfirmed = confirmedPool.size - shownConfirmed.size
     Scaffold(containerColor = NamuColors.background, contentWindowInsets = WindowInsets(0, 0, 0, 0), topBar = {
         NamuTopBar("견적", masterSyncLabel(inbox.lastSyncAt),
-            onSync = { if (!busy && !inbox.busy && !deleting) onSync() }, concept = NamuConcept.QUOTE)
+            onSync = { if (!busy && !inbox.busy && !deleting) onSync() }, concept = NamuConcept.QUOTE) { NamuDisplayButton() }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -309,7 +309,7 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
         else InitialConfirmedQuoteDialog(saved, null, onDismiss = { serverResult = null })
     }
     deleteTarget?.let { target ->
-        AlertDialog(onDismissRequest = { deleteTarget = null }, containerColor = Color.White,
+        AlertDialog(onDismissRequest = { deleteTarget = null }, containerColor = NamuColors.surface,
             title = { Text("견적 삭제", fontWeight = FontWeight.Bold) },
             text = { Text("${target.name.ifBlank { "이름 없음" }} 님 견적을 삭제할까요?\n\n" +
                 "서버와 휴대폰·PC(나피)에서 모두 지워지며 되돌릴 수 없습니다. 고객에게 문자·메일은 보내지 않습니다." +
@@ -342,7 +342,7 @@ private fun QuoteRequestCard(request: WebQuoteRequestEntity, name: String, phone
     val representative = items.firstOrNull()?.let { "${it.species} ${String.format("%,d", it.quantity)}주" }
         ?: "품목 확인"
     val extra = ((itemCount ?: items.size) - 1).coerceAtLeast(0)
-    Surface(color = Color.White, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+    Surface(color = NamuColors.surface, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, NamuColors.border)) {
         Row(Modifier.clickable(enabled = enabled, onClick = onClick)
             .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
@@ -357,7 +357,7 @@ private fun QuoteRequestCard(request: WebQuoteRequestEntity, name: String, phone
                 Text(shortNamuTime(at), fontSize = 15.sp, color = NamuColors.muted)
                 if (onDelete != null) IconButton(onClick = onDelete, enabled = deleteEnabled,
                     modifier = Modifier.padding(start = 6.dp).size(36.dp)
-                        .background(Color(0xFFFDECEC), RoundedCornerShape(10.dp))) {
+                        .background(namuTone(0xFFFDECEC), RoundedCornerShape(10.dp))) {
                     Icon(Icons.Outlined.Delete, "견적 삭제", tint = NamuColors.danger, modifier = Modifier.size(19.dp))
                 }
             }
@@ -417,12 +417,12 @@ private fun ConfirmedPeriodBar(days: Int, onDays: (Int) -> Unit, shown: Int,
             CONFIRMED_PERIODS.forEach { (value, label) ->
                 val active = value == days
                 Surface(onClick = { onDays(value) }, modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(12.dp), color = if (active) NamuColors.primary else Color.White,
+                    shape = RoundedCornerShape(12.dp), color = if (active) NamuColors.primary else NamuColors.surface,
                     border = BorderStroke(1.dp, if (active) NamuColors.primary else NamuColors.border),
                     shadowElevation = if (active) 1.dp else 0.dp) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(label, fontSize = 16.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) Color.White else NamuColors.muted)
+                            color = if (active) NamuColors.onPrimary else NamuColors.muted)
                     }
                 }
             }

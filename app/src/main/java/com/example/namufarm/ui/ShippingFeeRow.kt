@@ -1,5 +1,7 @@
 package com.example.namufarm.ui
 
+import com.example.namufarm.ui.theme.NamuColors
+import com.example.namufarm.ui.theme.namuTone
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,9 +31,9 @@ internal fun ShippingFeeRow(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = Color.White,
+        color = NamuColors.surface,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, Color(0xFFE0E0E0))
+        border = BorderStroke(1.dp, namuTone(0xFFE0E0E0))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -47,11 +49,11 @@ internal fun ShippingFeeRow(
                     modifier = Modifier.weight(1f).height(44.dp).semantics { selected = chosen },
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (chosen) Color(0xFFE8F5E9) else Color.White,
-                        contentColor = if (chosen) Color(0xFF2E7D32) else Color.DarkGray
+                        containerColor = if (chosen) namuTone(0xFFE8F5E9) else NamuColors.surface,
+                        contentColor = if (chosen) namuTone(0xFF2E7D32) else namuTone(0xFF444444)
                     ),
                     border = BorderStroke(if (chosen) 1.5.dp else 1.dp,
-                        if (chosen) Color(0xFF2E7D32) else Color(0xFFBDBDBD))
+                        if (chosen) namuTone(0xFF2E7D32) else namuTone(0xFFBDBDBD))
                 ) {
                     Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, softWrap = false)
@@ -68,12 +70,12 @@ internal fun ShippingFeeRow(
             Surface(
                 modifier = Modifier.weight(1.4f).semantics { if (!charge.isPrepaid) disabled() },
                 shape = RoundedCornerShape(8.dp),
-                color = if (charge.isPrepaid) Color(0xFFE3F2FD) else Color(0xFFEEEEEE)
+                color = if (charge.isPrepaid) namuTone(0xFFE3F2FD) else namuTone(0xFFEEEEEE)
             ) {
                 Text(String.format(Locale.KOREA, "%,d원", charge.fee),
                     modifier = Modifier.padding(vertical = 10.dp),
                     textAlign = TextAlign.Center, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    color = if (charge.isPrepaid) Color(0xFF1565C0) else Color(0xFF888888),
+                    color = if (charge.isPrepaid) namuTone(0xFF1565C0) else namuTone(0xFF888888),
                     maxLines = 1, softWrap = false)
             }
             OutlinedIconButton(

@@ -117,7 +117,7 @@ private fun PendingSyncDialog(
                         Button(onClick = onSync) { Text("다시 동기화") }
                     }
                     TextButton(onClick = onRequestClear, enabled = state.pendingSyncCount > 0) {
-                        Text("문제 해결: 전송 대기 비우기", color = Color.Gray, fontSize = 15.sp)
+                        Text("문제 해결: 전송 대기 비우기", color = namuTone(0xFF888888), fontSize = 15.sp)
                     }
                 }
             }
@@ -364,12 +364,12 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("장바구니 ${uiState.estimateCart.size}종 · ${String.format("%,d", uiState.estimateCart.sumOf { it.orderQuantity.toLong() })}주",
-                                fontSize = 15.sp, color = NamuColors.navPill)
+                                fontSize = 15.sp, color = Color(0xFFDCEFE2))
                             Text("${String.format("%,d", totalRetail)}원", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                         Button(onClick = { shippingCharge = ShippingCharge(); showCartDialog = true },
                             modifier = Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = NamuColors.accent, contentColor = NamuColors.dark)) {
+                            colors = ButtonDefaults.buttonColors(containerColor = NamuColors.accent, contentColor = NamuColors.onAccent)) {
                             Text("견적 보내기", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(20.dp))
                         }
@@ -380,7 +380,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         contentWindowInsets = WindowInsets(0, 0, 0, 0), containerColor = NamuColors.background
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Surface(color = Color.White) {
+            Surface(color = NamuColors.surface) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("오늘 견적 ${uiState.todayQuotes.size}" to {
@@ -397,7 +397,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     TextField(value = stockSearch, onValueChange = { stockSearch = it }, singleLine = true,
                         placeholder = { Text("묘목 이름 · 초성 · 농원", fontSize = 16.sp) },
                         leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
-                        colors = TextFieldDefaults.colors(focusedContainerColor = Color(0xFFF1F4F2), unfocusedContainerColor = Color(0xFFF1F4F2),
+                        colors = TextFieldDefaults.colors(focusedContainerColor = namuTone(0xFFF1F4F2), unfocusedContainerColor = namuTone(0xFFF1F4F2),
                             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
                         shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp))
                     NamuChosungRow(if (showAllStock) "전체" else uiState.selectedChosung, uiState.allSellingInventory.size,
@@ -444,12 +444,12 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
             Surface(
                 modifier = Modifier.fillMaxSize().padding(16.dp),
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White
+                color = NamuColors.surface
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     // 상단 헤더
                     Row(
-                        modifier = Modifier.fillMaxWidth().background(Color(0xFFE8F5E9))
+                        modifier = Modifier.fillMaxWidth().background(namuTone(0xFFE8F5E9))
                             .padding(16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -465,7 +465,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = "닫기",
-                                tint = Color.Black
+                                tint = namuTone(0xFF000000)
                             )
                         }
                     }
@@ -483,8 +483,8 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
                             Card(
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                                colors = CardDefaults.cardColors(Color.White),
-                                border = BorderStroke(0.5.dp, Color(0xFFEEEEEE))
+                                colors = CardDefaults.cardColors(NamuColors.surface),
+                                border = BorderStroke(0.5.dp, namuTone(0xFFEEEEEE))
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(14.dp)
@@ -498,7 +498,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             text = " ${cartItem.item.speciesName}",
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 16.sp,
-                                            color = Color.Black
+                                            color = namuTone(0xFF000000)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
 
@@ -509,7 +509,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             color = NamuColors.primary,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier
-                                                .background(Color(0xFFFFF3E0), RoundedCornerShape(4.dp))
+                                                .background(namuTone(0xFFFFF3E0), RoundedCornerShape(4.dp))
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
 
@@ -521,7 +521,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                                 color = NamuColors.primary,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier
-                                                    .background(Color(0xFFE8F5E9), RoundedCornerShape(4.dp))
+                                                    .background(namuTone(0xFFE8F5E9), RoundedCornerShape(4.dp))
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -534,7 +534,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                                 color = NamuColors.primary,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier
-                                                    .background(Color(0xFFE3F2FD), RoundedCornerShape(4.dp))
+                                                    .background(namuTone(0xFFE3F2FD), RoundedCornerShape(4.dp))
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -547,7 +547,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             color = NamuColors.primary,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier
-                                                .background(Color(0xFFF3E5F5), RoundedCornerShape(4.dp))
+                                                .background(namuTone(0xFFF3E5F5), RoundedCornerShape(4.dp))
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
 
@@ -572,7 +572,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                         Text(
                                             text = cartItem.item.farmName,
                                             fontSize = 15.sp,
-                                            color = Color.White,
+                                            color = NamuColors.onPrimary,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier
                                                 .background(
@@ -590,7 +590,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                                 )
                                             }원",
                                             fontSize = 15.sp,
-                                            color = Color.DarkGray,
+                                            color = namuTone(0xFF444444),
                                             fontWeight = FontWeight.Medium
                                         )
                                     }
@@ -605,7 +605,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                         Text(
                                             text = "금액: ${String.format("%,d", itemPrice)}원",
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = Color.Black,
+                                            color = namuTone(0xFF000000),
                                             fontSize = 18.sp
                                         )
 
@@ -616,9 +616,9 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             modifier = Modifier
                                                 .size(40.dp)
                                                 .clickable { viewModel.removeCartItem(index) },
-                                            color = Color(0xFFFFEBEE),
+                                            color = namuTone(0xFFFFEBEE),
                                             shape = RoundedCornerShape(10.dp),
-                                            border = BorderStroke(1.dp, Color(0xFFFFCDD2))
+                                            border = BorderStroke(1.dp, namuTone(0xFFFFCDD2))
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
@@ -638,7 +638,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     // 하단 컨트롤 (택배비, 전화번호, 검색버튼, 전송버튼)
                     Column(
                         modifier = Modifier
-                            .background(Color(0xFFFAFAFA))
+                            .background(namuTone(0xFFFAFAFA))
                             .padding(16.dp)
                     ) {
                         ShippingFeeRow(
@@ -653,7 +653,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         // 파란 박스: 총액 + 전화번호 입력칸
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFFE3F2FD),
+                            color = namuTone(0xFFE3F2FD),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Column(
@@ -670,7 +670,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                         text = "총 견적 금액: ${String.format("%,d", finalRetail)}원",
                                         fontSize = 24.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color.Black,
+                                        color = namuTone(0xFF000000),
                                         textAlign = TextAlign.End
                                     )
                                 }
@@ -689,7 +689,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                     textStyle = androidx.compose.ui.text.TextStyle(
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color.Black,
+                                        color = namuTone(0xFF000000),
                                         textAlign = TextAlign.Center
                                     ),
                                     placeholder = {
@@ -699,15 +699,15 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             textAlign = TextAlign.Center,
                                             fontSize = 16.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.Gray
+                                            color = namuTone(0xFF888888)
                                         )
                                     },
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFF90CAF9),
-                                        unfocusedBorderColor = Color(0xFF90CAF9),
-                                        focusedContainerColor = Color.White,
-                                        unfocusedContainerColor = Color.White,
-                                        cursorColor = Color.Black
+                                        focusedBorderColor = namuTone(0xFF90CAF9),
+                                        unfocusedBorderColor = namuTone(0xFF90CAF9),
+                                        focusedContainerColor = NamuColors.surface,
+                                        unfocusedContainerColor = NamuColors.surface,
+                                        cursorColor = namuTone(0xFF000000)
                                     )
                                 )
                             }
@@ -760,9 +760,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 },
                                 modifier = Modifier.weight(1f).height(56.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(
-                                        0xFF4CAF50
-                                    )
+                                    containerColor = namuTone(0xFF4CAF50)
                                 ),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -770,7 +768,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                     "견적서 문자발송",
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = NamuColors.onPrimary
                                 )
                             }
 
@@ -791,9 +789,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 },
                                 modifier = Modifier.weight(1f).height(56.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(
-                                        0xFF1976D2
-                                    )
+                                    containerColor = namuTone(0xFF1976D2)
                                 ),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -801,7 +797,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                     "견적서 저장",
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = NamuColors.onPrimary
                                 )
                             }
                         }
@@ -816,7 +812,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         Dialog(onDismissRequest = { showCallLogDialog = false }) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = Color.White,
+                color = NamuColors.surface,
                 modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -828,7 +824,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     )
                     Divider(
                         modifier = Modifier.padding(vertical = 12.dp),
-                        color = Color(0xFFEEEEEE)
+                        color = namuTone(0xFFEEEEEE)
                     )
 
                     androidx.compose.foundation.lazy.LazyColumn {
@@ -848,13 +844,13 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                         text = callItem.name,
                                         fontSize = 18.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color.Black
+                                        color = namuTone(0xFF000000)
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = callItem.number,
                                         fontSize = 15.sp,
-                                        color = Color.DarkGray
+                                        color = namuTone(0xFF444444)
                                     )
                                 }
                                 //  저장되지 않은 모르는 번호인 경우
@@ -863,17 +859,17 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                         text = callItem.number,
                                         fontSize = 18.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.Black
+                                        color = namuTone(0xFF000000)
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = "저장되지 않은 번호",
                                         fontSize = 15.sp,
-                                        color = Color(0xFF9E9E9E)
+                                        color = namuTone(0xFF9E9E9E)
                                     )
                                 }
                             }
-                            Divider(color = Color(0xFFF5F5F5))
+                            Divider(color = namuTone(0xFFF5F5F5))
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -881,7 +877,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         onClick = { showCallLogDialog = false },
                         modifier = Modifier.align(Alignment.End)
                     ) {
-                        Text("닫기", color = Color.Gray, fontWeight = FontWeight.Bold)
+                        Text("닫기", color = namuTone(0xFF888888), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -899,7 +895,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White,
+                color = NamuColors.surface,
                 modifier = Modifier.fillMaxWidth(0.95f).heightIn(max = 700.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -929,14 +925,14 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     //  1열: 견적서 번호 (구역 구분용 배경)
                                     Surface(
-                                        color = Color(0xFFF5F5F5),
+                                        color = namuTone(0xFFF5F5F5),
                                         shape = RoundedCornerShape(4.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
                                             text = "견적번호 : ${quote.quoteNumber}",
                                             fontSize = 15.sp,
-                                            color = Color.Black,
+                                            color = namuTone(0xFF000000),
                                             fontWeight = FontWeight.ExtraBold,
                                             modifier = Modifier.padding(
                                                 horizontal = 8.dp,
@@ -953,7 +949,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             text = " ${quote.customerPhone}",
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.DarkGray
+                                            color = namuTone(0xFF444444)
                                         )
                                         Spacer(modifier = Modifier.height(6.dp))
                                     }
@@ -978,7 +974,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                                             text = " ${item.species}",
                                                             fontSize = 15.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = Color.Black
+                                                            color = namuTone(0xFF000000)
                                                         )
                                                         Text(
                                                             text = buildSpecText(
@@ -988,7 +984,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                                                 plantType = item.plantType
                                                             ),
                                                             fontSize = 15.sp,
-                                                            color = Color.Gray
+                                                            color = namuTone(0xFF888888)
                                                         )
                                                     }
 
@@ -1005,7 +1001,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
                                     Divider(
                                         modifier = Modifier.padding(vertical = 8.dp),
-                                        color = Color(0xFFF5F5F5)
+                                        color = namuTone(0xFFF5F5F5)
                                     )
 
                                     //  4열: 배송비 & 최종 합계 (한 줄에 나란히 배치)
@@ -1026,7 +1022,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             Text(
                                                 text = "배송비",
                                                 fontSize = 15.sp,
-                                                color = Color.Gray,
+                                                color = namuTone(0xFF888888),
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Text(
@@ -1041,7 +1037,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             text = "최종 합계: ${String.format("%,d", quote.totalPrice)}원",
                                             fontSize = 16.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = Color.Black
+                                            color = namuTone(0xFF000000)
                                         )
                                     }
                                 }
@@ -1052,9 +1048,9 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     Button(
                         onClick = { showTodayQuotesDialog = false },
                         modifier = Modifier.fillMaxWidth().height(50.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF455A64)),
+                        colors = ButtonDefaults.buttonColors(containerColor = namuTone(0xFF455A64)),
                         shape = RoundedCornerShape(8.dp)
-                    ) { Text("닫기", color = Color.White, fontWeight = FontWeight.Bold) }
+                    ) { Text("닫기", color = NamuColors.onPrimary, fontWeight = FontWeight.Bold) }
                 }
             }
         }
@@ -1071,7 +1067,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White,
+                color = NamuColors.surface,
                 modifier = Modifier.fillMaxWidth(0.95f).heightIn(max = 700.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -1091,8 +1087,8 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     ) {
                         items(uiState.todayOrders) { order ->
                             Card(
-                                border = BorderStroke(1.dp, Color(0xFFE0E0E0)),
-                                colors = CardDefaults.cardColors(Color.White),
+                                border = BorderStroke(1.dp, namuTone(0xFFE0E0E0)),
+                                colors = CardDefaults.cardColors(NamuColors.surface),
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     selectedOrder = order
                                     showOrderDetailDialog = true
@@ -1101,7 +1097,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     // 1열: 주문번호
                                     Surface(
-                                        color = Color(0xFFE8F5E9),
+                                        color = namuTone(0xFFE8F5E9),
                                         shape = RoundedCornerShape(4.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -1113,8 +1109,8 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                         ) {
                                             Column(Modifier.weight(1f)) {
                                                 Text("주문번호 : ${uiState.orderLabels[order.orderNumber] ?: order.orderNumber}",
-                                                    fontSize = 15.sp, color = Color.Black, fontWeight = FontWeight.Bold)
-                                                Text(uiState.orderServerLabels[order.orderNumber].orEmpty(), fontSize = 13.sp, color = Color.Gray)
+                                                    fontSize = 15.sp, color = namuTone(0xFF000000), fontWeight = FontWeight.Bold)
+                                                Text(uiState.orderServerLabels[order.orderNumber].orEmpty(), fontSize = 13.sp, color = namuTone(0xFF888888))
                                             }
 
                                             val statusText = when (order.status) {
@@ -1140,7 +1136,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             text = " ${order.customerPhone}",
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.DarkGray
+                                            color = namuTone(0xFF444444)
                                         )
                                         //  주소 필드 (추후 DB 연동 대비 UI 배치)
                                         Text(
@@ -1150,7 +1146,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                                 " 받는사람: ${order.receiverName}"
                                             },
                                             fontSize = 15.sp,
-                                            color = Color.DarkGray
+                                            color = namuTone(0xFF444444)
                                         )
                                     }
 
@@ -1171,7 +1167,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                                     text = " ${item.species}",
                                                     fontSize = 15.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color.Black
+                                                    color = namuTone(0xFF000000)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 // 상세 정보를 묘목명 바로 옆에 작게 배치
@@ -1184,7 +1180,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                                         separator = " / "
                                                     ),
                                                     fontSize = 15.sp,
-                                                    color = Color.Gray
+                                                    color = namuTone(0xFF888888)
                                                 )
                                                 Spacer(modifier = Modifier.weight(1f))
                                                 Text(
@@ -1199,14 +1195,14 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
                                     Divider(
                                         modifier = Modifier.padding(vertical = 8.dp),
-                                        color = Color(0xFFF5F5F5)
+                                        color = namuTone(0xFFF5F5F5)
                                     )
 
                                     Text(
                                         text = "합계: ${String.format("%,d", order.totalPrice)}원",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color.Black,
+                                        color = namuTone(0xFF000000),
                                         modifier = Modifier.fillMaxWidth(),
                                         textAlign = TextAlign.End
                                     )
@@ -1220,7 +1216,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = NamuColors.primary),
                         shape = RoundedCornerShape(8.dp)
-                    ) { Text("닫기", color = Color.White, fontWeight = FontWeight.Bold) }
+                    ) { Text("닫기", color = NamuColors.onPrimary, fontWeight = FontWeight.Bold) }
                 }
             }
         }
@@ -1237,7 +1233,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White,
+                color = NamuColors.surface,
                 modifier = Modifier
                     .fillMaxWidth(0.95f)
                     .heightIn(max = 880.dp)
@@ -1250,7 +1246,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFFE8F5E9))
+                            .background(namuTone(0xFFE8F5E9))
                             .padding(12.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1269,7 +1265,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Start,
                         fontSize = 15.sp,
-                        color = Color.Gray,
+                        color = namuTone(0xFF888888),
                         fontWeight = FontWeight.Bold
                     )
 
@@ -1280,7 +1276,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                             " 전화번호: ${quote.customerPhone}",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.DarkGray
+                            color = namuTone(0xFF444444)
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -1313,13 +1309,13 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         }
 
                         //  [추가] 배송비 표시 구역
-                        Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(vertical = 12.dp))
+                        Divider(color = namuTone(0xFFEEEEEE), modifier = Modifier.padding(vertical = 12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(" 배송비", fontSize = 15.sp, color = Color.DarkGray, fontWeight = FontWeight.Bold)
+                            Text(" 배송비", fontSize = 15.sp, color = namuTone(0xFF444444), fontWeight = FontWeight.Bold)
                             // (주의: 데이터베이스 엔티티에 isPrepaid, shippingFee 변수가 있어야 에러가 안 나!)
                             if (quote.isPrepaid) {
                                 Text(
@@ -1337,7 +1333,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 )
                             }
                         }
-                        Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(vertical = 12.dp))
+                        Divider(color = namuTone(0xFFEEEEEE), modifier = Modifier.padding(vertical = 12.dp))
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -1347,12 +1343,12 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 "최종 합계: ${String.format("%,d", quote.totalPrice)}원",
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.Black
+                                color = namuTone(0xFF000000)
                             )
                             Text(
                                 "저장일시: ${quote.saveDate}",
                                 fontSize = 15.sp,
-                                color = Color.Gray
+                                color = namuTone(0xFF888888)
                             )
                         }
                     }
@@ -1393,7 +1389,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         Button(
                             onClick = { showQuoteDetailDialog = false },
                             modifier = Modifier.weight(0.7f).height(46.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF757575)),
+                            colors = ButtonDefaults.buttonColors(containerColor = namuTone(0xFF757575)),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text("닫기", fontSize = 15.sp)
@@ -1438,7 +1434,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White,
+                color = NamuColors.surface,
                 modifier = Modifier.fillMaxWidth(0.95f).heightIn(max = 880.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
@@ -1446,14 +1442,14 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         Text("주문 연결 확인 · 서버/기기 자료 보관")
                     }
                     Box(
-                        modifier = Modifier.fillMaxWidth().background(Color(0xFFE3F2FD))
+                        modifier = Modifier.fillMaxWidth().background(namuTone(0xFFE3F2FD))
                             .padding(12.dp), contentAlignment = Alignment.Center
                     ) {
                         //  [수정] 주문 상세 상단 타이틀 (높이 축소 & 휴지통 디자인 개선)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFFE3F2FD), RoundedCornerShape(8.dp)) // 둥근 모서리 추가
+                                .background(namuTone(0xFFE3F2FD), RoundedCornerShape(8.dp)) // 둥근 모서리 추가
                                 .padding(horizontal = 14.dp, vertical = 8.dp), //  위아래 여백을 8.dp로 확 줄임!
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -1473,9 +1469,9 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                         orderToDelete = order
                                         showRealDeleteOrderConfirm = true
                                     },
-                                color = Color(0xFFFFF1F0), // 아주 연한 빨간색 배경
+                                color = namuTone(0xFFFFF1F0), // 아주 연한 빨간색 배경
                                 shape = RoundedCornerShape(8.dp), // 둥근 버튼
-                                border = BorderStroke(1.dp, Color(0xFFFFCDD2)) // 얇은 빨간 테두리
+                                border = BorderStroke(1.dp, namuTone(0xFFFFCDD2)) // 얇은 빨간 테두리
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -1507,8 +1503,8 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text("주문번호 : ${uiState.orderLabels[order.orderNumber] ?: order.orderNumber}",
-                                            fontSize = 15.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                                        Text(uiState.orderServerLabels[order.orderNumber].orEmpty(), fontSize = 13.sp, color = Color.Gray)
+                                            fontSize = 15.sp, color = namuTone(0xFF888888), fontWeight = FontWeight.Bold)
+                                        Text(uiState.orderServerLabels[order.orderNumber].orEmpty(), fontSize = 13.sp, color = namuTone(0xFF888888))
                                     }
 
                                     val statusText = when (order.status) {
@@ -1541,7 +1537,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 " 받는사람: ${order.receiverName}"
                             },
                             fontSize = 15.sp,
-                            color = Color.DarkGray,
+                            color = namuTone(0xFF444444),
                             fontWeight = FontWeight.Bold
                         )
 
@@ -1552,7 +1548,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 " 배송주소: [${order.zipNo}] ${order.roadAddress} ${order.detailAddress}".trim()
                             },
                             fontSize = 15.sp,
-                            color = if (order.roadAddress.isBlank()) NamuColors.danger else Color.Black,
+                            color = if (order.roadAddress.isBlank()) NamuColors.danger else namuTone(0xFF000000),
                             fontWeight = FontWeight.Medium
                         )
 
@@ -1566,8 +1562,8 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
                                 Card(
                                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                                    colors = CardDefaults.cardColors(Color(0xFFF8F9FA)),
-                                    border = BorderStroke(0.5.dp, Color(0xFFEEEEEE))
+                                    colors = CardDefaults.cardColors(namuTone(0xFFF8F9FA)),
+                                    border = BorderStroke(0.5.dp, namuTone(0xFFEEEEEE))
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -1590,7 +1586,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                                         separator = " | "
                                                     ),
                                                     fontSize = 15.sp,
-                                                    color = Color.Gray
+                                                    color = namuTone(0xFF888888)
                                                 )
                                             }
                                             Text(
@@ -1611,7 +1607,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             Text(
                                                 "${String.format("%,d", item.retailPrice)}원",
                                                 fontSize = 15.sp,
-                                                color = Color.Gray
+                                                color = namuTone(0xFF888888)
                                             )
                                         }
                                     }
@@ -1620,13 +1616,13 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         }
 
                         //  [추가] 배송비 표시 구역
-                        Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(vertical = 12.dp))
+                        Divider(color = namuTone(0xFFEEEEEE), modifier = Modifier.padding(vertical = 12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(" 배송비", fontSize = 15.sp, color = Color.DarkGray, fontWeight = FontWeight.Bold)
+                            Text(" 배송비", fontSize = 15.sp, color = namuTone(0xFF444444), fontWeight = FontWeight.Bold)
                             // (주의: 데이터베이스 엔티티에 isPrepaid, shippingFee 변수가 있어야 에러가 안 나!)
                             if (order.isPrepaid) {
                                 Text(
@@ -1644,7 +1640,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 )
                             }
                         }
-                        Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(vertical = 12.dp))
+                        Divider(color = namuTone(0xFFEEEEEE), modifier = Modifier.padding(vertical = 12.dp))
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -1693,7 +1689,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         Button(
                             onClick = { showOrderDetailDialog = false },
                             modifier = Modifier.weight(0.7f).height(50.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF757575)),
+                            colors = ButtonDefaults.buttonColors(containerColor = namuTone(0xFF757575)),
                             shape = RoundedCornerShape(8.dp)
                         ) { Text("닫기", fontSize = 15.sp) }
                     }
@@ -1725,14 +1721,14 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 " $species (${qty}주)",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = Color.Black
+                                color = namuTone(0xFF000000)
                             )
                         } else {
                             Text(
                                 line,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = Color.Black
+                                color = namuTone(0xFF000000)
                             )
                         }
                     }
@@ -1742,7 +1738,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         "${quoteToDelete!!.customerPhone} | 최종 합계: ${
                             String.format("%,d", quoteToDelete!!.totalPrice)
                         }원",
-                        fontSize = 15.sp, color = Color.Gray
+                        fontSize = 15.sp, color = namuTone(0xFF888888)
                     )
                 }
             },
@@ -1760,7 +1756,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         quoteToDelete = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NamuColors.danger)
-                ) { Text("삭제", color = Color.White, fontWeight = FontWeight.Bold) }
+                ) { Text("삭제", color = NamuColors.onPrimary, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 OutlinedButton(onClick = {
@@ -1794,14 +1790,14 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                 " $species (${qty}주)",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = Color.Black
+                                color = namuTone(0xFF000000)
                             )
                         } else {
                             Text(
                                 line,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = Color.Black
+                                color = namuTone(0xFF000000)
                             )
                         }
                     }
@@ -1811,7 +1807,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         "${orderToDelete!!.customerPhone} | 최종 합계: ${
                             String.format("%,d", orderToDelete!!.totalPrice)
                         }원",
-                        fontSize = 15.sp, color = Color.Gray
+                        fontSize = 15.sp, color = namuTone(0xFF888888)
                     )
                 }
             },
@@ -1829,7 +1825,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         orderToDelete = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NamuColors.danger)
-                ) { Text("주문취소", color = Color.White, fontWeight = FontWeight.Bold) }
+                ) { Text("주문취소", color = NamuColors.onPrimary, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 OutlinedButton(onClick = {
@@ -1864,7 +1860,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         orderToDelete = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NamuColors.danger)
-                ) { Text("영구 삭제", color = Color.White, fontWeight = FontWeight.Bold) }
+                ) { Text("영구 삭제", color = NamuColors.onPrimary, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 OutlinedButton(onClick = {
@@ -1897,7 +1893,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NamuColors.danger)
                 ) {
-                    Text("비우기", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("비우기", color = NamuColors.onPrimary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -1970,16 +1966,16 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(" 수기 견적 작성 (문자발송용)", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                        Text(" 수기 견적 작성 (문자발송용)", color = NamuColors.onPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                         IconButton(onClick = { showQuickQuoteDialog = false }) {
-                            Icon(Icons.Default.Close, "닫기", tint = Color.White)
+                            Icon(Icons.Default.Close, "닫기", tint = NamuColors.onPrimary)
                         }
                     }
 
                     Column(modifier = Modifier.weight(1f).padding(12.dp).verticalScroll(rememberScrollState())) {
 
                         // [1] 초성 및 묘목 선택
-                        Card(colors = CardDefaults.cardColors(Color.White), shape = RoundedCornerShape(12.dp)) {
+                        Card(colors = CardDefaults.cardColors(NamuColors.surface), shape = RoundedCornerShape(12.dp)) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text("1. 묘목 선택", color = NamuColors.primary, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -2006,7 +2002,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                                         if (isSelected) NamuColors.primary else NamuColors.input
                                                     ),
                                                     contentPadding = PaddingValues(0.dp)
-                                                ) { Text(chosung, color = if (isSelected) Color.White else NamuColors.primary, fontWeight = FontWeight.Bold) }
+                                                ) { Text(chosung, color = if (isSelected) NamuColors.onPrimary else NamuColors.primary, fontWeight = FontWeight.Bold) }
                                             }
                                         }
                                     }
@@ -2026,7 +2022,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                             OutlinedButton(
                                                 onClick = { viewModel.selectSpecies(species) },
                                                 modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                                                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (isSelected) NamuColors.soft else Color.White),
+                                                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (isSelected) NamuColors.soft else NamuColors.surface),
                                                 border = BorderStroke(1.dp, if (isSelected) NamuColors.primary else NamuColors.border),
                                                 contentPadding = PaddingValues(0.dp)
                                             ) {
@@ -2053,7 +2049,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         if (uiState.selectedSpecies != null) {
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            Card(colors = CardDefaults.cardColors(Color.White), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Card(colors = CardDefaults.cardColors(NamuColors.surface), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Text("2. 규격 및 단가 입력", color = NamuColors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                     Spacer(Modifier.height(12.dp))
@@ -2126,7 +2122,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                     colors = ButtonDefaults.buttonColors(NamuColors.primary),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text(" 담기", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                                    Text(" 담기", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = NamuColors.onPrimary)
                                 }
 
                                 // [장바구니 확인] 버튼 (오른쪽)
@@ -2139,7 +2135,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                     colors = ButtonDefaults.buttonColors(NamuColors.primary),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text(" 장바구니 확인", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                                    Text(" 장바구니 확인", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = NamuColors.onPrimary)
                                 }
                             }
                         }
@@ -2173,7 +2169,7 @@ fun SellingItemRow(item: SellingDisplayRow, quantity: Int, onQuantity: (Int) -> 
     val chosen = quantity > 0
     val low = item.quantity <= NamuColors.LOW_STOCK
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-        color = if (chosen) NamuColors.soft else Color.White,
+        color = if (chosen) NamuColors.soft else NamuColors.surface,
         border = BorderStroke(if (chosen) 2.dp else 1.dp, if (chosen) NamuColors.primary else NamuColors.border)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2198,7 +2194,7 @@ fun SellingItemRow(item: SellingDisplayRow, quantity: Int, onQuantity: (Int) -> 
                 }
                 Surface(onClick = { quantityDigits = quantity.toString(); editingQuantity = true },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(10.dp),
-                    color = Color.White, border = BorderStroke(1.dp, NamuColors.input)) {
+                    color = NamuColors.surface, border = BorderStroke(1.dp, NamuColors.input)) {
                     Text(String.format("%,d", quantity), Modifier.padding(8.dp), textAlign = TextAlign.Center,
                         fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
@@ -2249,8 +2245,8 @@ fun QuoteOrderItemCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp),
-        colors = CardDefaults.cardColors(Color(0xFFFAFAFA)),
-        border = BorderStroke(1.dp, Color(0xFFE0E0E0)),
+        colors = CardDefaults.cardColors(namuTone(0xFFFAFAFA)),
+        border = BorderStroke(1.dp, namuTone(0xFFE0E0E0)),
         shape = RoundedCornerShape(10.dp)
     ) {
         Column(
@@ -2270,7 +2266,7 @@ fun QuoteOrderItemCard(
                             text = " $species",
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 15.sp,
-                            color = Color.Black
+                            color = namuTone(0xFF000000)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -2279,7 +2275,7 @@ fun QuoteOrderItemCard(
                             color = NamuColors.primary,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier
-                                .background(Color(0xFFFFF3E0), RoundedCornerShape(4.dp))
+                                .background(namuTone(0xFFFFF3E0), RoundedCornerShape(4.dp))
                                 .padding(horizontal = 5.dp, vertical = 2.dp)
                         )
                         if (specText.isNotBlank()) {
@@ -2287,10 +2283,10 @@ fun QuoteOrderItemCard(
                             Text(
                                 text = specText,
                                 fontSize = 15.sp,
-                                color = Color(0xFF455A64),
+                                color = namuTone(0xFF455A64),
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier
-                                    .background(Color(0xFFCFD8DC), RoundedCornerShape(4.dp))
+                                    .background(namuTone(0xFFCFD8DC), RoundedCornerShape(4.dp))
                                     .padding(horizontal = 5.dp, vertical = 2.dp)
                             )
                         }
@@ -2303,7 +2299,7 @@ fun QuoteOrderItemCard(
                         Text(
                             text = farmName,
                             fontSize = 15.sp,
-                            color = Color.White,
+                            color = NamuColors.onPrimary,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .background(NamuColors.primary, RoundedCornerShape(4.dp))
@@ -2315,7 +2311,7 @@ fun QuoteOrderItemCard(
                         Text(
                             text = "도매가: ${String.format("%,d", wholesalePrice)}원",
                             fontSize = 15.sp,
-                            color = Color.Gray,
+                            color = namuTone(0xFF888888),
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -2325,7 +2321,7 @@ fun QuoteOrderItemCard(
                     Text(
                         text = "주문수량",
                         fontSize = 15.sp,
-                        color = Color.Gray
+                        color = namuTone(0xFF888888)
                     )
                     Text(
                         text = "${qty}주",
@@ -2364,7 +2360,7 @@ fun QuoteOrderItemCard(
                     text = "합계: ${String.format("%,d", itemTotal)}원",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color.Black
+                    color = namuTone(0xFF000000)
                 )
             }
         }
@@ -2400,7 +2396,7 @@ fun AddressSearchDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
+        Surface(modifier = Modifier.fillMaxSize(), color = NamuColors.surface) {
             Column(modifier = Modifier.padding(16.dp)) {
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2438,7 +2434,7 @@ fun AddressSearchDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { selectedJuso = juso },
-                                colors = CardDefaults.cardColors(Color(0xFFF8F9FA))
+                                colors = CardDefaults.cardColors(namuTone(0xFFF8F9FA))
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
@@ -2455,7 +2451,7 @@ fun AddressSearchDialog(
                                     Text(
                                         text = "지번: ${juso.jibunAddr}",
                                         fontSize = 15.sp,
-                                        color = Color.Gray
+                                        color = namuTone(0xFF888888)
                                     )
                                 }
                             }
@@ -2465,7 +2461,7 @@ fun AddressSearchDialog(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF5F5F5)
+                        color = namuTone(0xFFF5F5F5)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text(
@@ -2478,12 +2474,12 @@ fun AddressSearchDialog(
                                 text = selectedJuso!!.roadAddr,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.Black
+                                color = namuTone(0xFF000000)
                             )
                             Text(
                                 text = selectedJuso!!.jibunAddr,
                                 fontSize = 15.sp,
-                                color = Color.Gray
+                                color = namuTone(0xFF888888)
                             )
                         }
                     }
@@ -2555,7 +2551,7 @@ fun AddressSearchDialog(
                             modifier = Modifier.weight(1f).height(50.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = NamuColors.primary)
                         ) {
-                            Text("저장", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("저장", color = NamuColors.onPrimary, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

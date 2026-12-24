@@ -1,5 +1,6 @@
 package com.example.namufarm.ui.farm
 
+import com.example.namufarm.ui.theme.namuTone
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,9 +40,9 @@ internal fun FarmList(viewModel: ManagementViewModel) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(farm.farmName, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text("${farm.address.orEmpty().ifBlank { "주소 없음" }} · ${farm.phone.orEmpty().ifBlank { "전화번호 없음" }}",
-                            fontSize = 14.sp, color = Color(0xFF4A5A52), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            fontSize = 14.sp, color = namuTone(0xFF4A5A52), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (rows.isEmpty()) "재고 없음" else "재고 ${rows.size}건 · ${farmNumber(rows.sumOf { it.quantity.toLong() })}주",
-                            fontSize = 14.sp, color = if (rows.isEmpty()) Color(0xFF9AA59F) else Color(0xFF1F573B),
+                            fontSize = 14.sp, color = if (rows.isEmpty()) namuTone(0xFF9AA59F) else namuTone(0xFF1F573B),
                             fontWeight = if (rows.isEmpty()) FontWeight.Normal else FontWeight.Bold)
                         farm.memo?.takeIf { it.isNotBlank() }?.let { memo ->
                             Surface(color = NamuColors.background, shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(top = 4.dp)) {
@@ -83,10 +84,10 @@ private fun FarmEditSheet(viewModel: ManagementViewModel, existing: FarmEntity?,
         }
         if (existing != null) TextButton(onClick = { deleteConfirm = true }, enabled = inventoryCount == 0,
             modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = if (inventoryCount == 0) NamuColors.danger else Color(0xFFA8B3AD))
+            Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = if (inventoryCount == 0) NamuColors.danger else namuTone(0xFFA8B3AD))
             Spacer(Modifier.width(6.dp))
             Text("농원 삭제", fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                color = if (inventoryCount == 0) NamuColors.danger else Color(0xFFA8B3AD))
+                color = if (inventoryCount == 0) NamuColors.danger else namuTone(0xFFA8B3AD))
         }
     }
     if (saveConfirm) AlertDialog(onDismissRequest = { saveConfirm = false }, title = { Text("농원 저장 확인") },

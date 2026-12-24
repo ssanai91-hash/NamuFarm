@@ -29,11 +29,11 @@ import com.example.namufarm.quotation.QuoteIssuerSettings
 
 /** Neutral colors are scoped to the selected inquiry reply design. */
 internal object InquiryReplyDesign {
-    val green = NamuColors.primary
-    val canvas = NamuColors.background
-    val ink = NamuColors.text
-    val muted = NamuColors.muted
-    val line = NamuColors.border
+    val green get() = NamuColors.primary
+    val canvas get() = NamuColors.background
+    val ink get() = NamuColors.text
+    val muted get() = NamuColors.muted
+    val line get() = NamuColors.border
 }
 
 internal fun inquiryReplyContent(answer: String, row: CustomerInquiryRemote, channel: String,
@@ -75,7 +75,7 @@ internal fun InquiryReplyDialog(row: CustomerInquiryRemote, channel: String, ans
     val recipient = if (sms) PhoneNumberUtils.formatNumber(row.inquiry?.customerPhone.orEmpty(), "KR")
         ?: row.inquiry?.customerPhone.orEmpty() else row.inquiry?.customerEmail.orEmpty()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(color = Color.White, shape = RoundedCornerShape(12.dp),
+        Surface(color = NamuColors.surface, shape = RoundedCornerShape(12.dp),
             modifier = Modifier.imePadding().widthIn(max = 560.dp).fillMaxWidth(0.96f).fillMaxHeight(0.96f)) {
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

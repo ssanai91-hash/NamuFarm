@@ -1,5 +1,6 @@
 package com.example.namufarm.ui.farm
 
+import com.example.namufarm.ui.theme.namuTone
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -64,8 +65,8 @@ internal fun StockModeToggle(mode: String, onMode: (String) -> Unit) {
 private fun StockModeButton(label: String, concept: NamuConcept, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val visual = concept.visual
     Surface(onClick = onClick, modifier = modifier.height(46.dp), shape = RoundedCornerShape(12.dp),
-        color = if (active) visual.background else Color.White,
-        border = BorderStroke(if (active) 2.dp else 1.dp, if (active) visual.ink else Color(0xFFC9D4CE))) {
+        color = if (active) visual.background else NamuColors.surface,
+        border = BorderStroke(if (active) 2.dp else 1.dp, if (active) visual.ink else namuTone(0xFFC9D4CE))) {
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             NamuIconTile(visual, 26.dp)
             Spacer(Modifier.width(6.dp))
@@ -88,11 +89,11 @@ internal fun StockChosungGrid(selected: String, available: (String) -> Boolean, 
                     val faint = !enabled || !stocked(initial)
                     Surface(onClick = { onSelect(initial) }, enabled = enabled, modifier = Modifier.weight(1f).height(42.dp),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, if (active) NamuColors.primary else if (faint) Color(0xFFE3E8E5) else Color(0xFFC9D4CE)),
-                        color = if (active) NamuColors.primary else if (faint) Color(0xFFF6F7F6) else Color.White) {
+                        border = BorderStroke(1.dp, if (active) NamuColors.primary else if (faint) namuTone(0xFFE3E8E5) else namuTone(0xFFC9D4CE)),
+                        color = if (active) NamuColors.primary else if (faint) namuTone(0xFFF6F7F6) else NamuColors.surface) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(initial, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                                color = if (active) Color.White else if (faint) Color(0xFFB3BCB7) else Color(0xFF1F573B))
+                                color = if (active) NamuColors.onPrimary else if (faint) namuTone(0xFFB3BCB7) else namuTone(0xFF1F573B))
                         }
                     }
                 }
@@ -134,16 +135,16 @@ private fun StockBrowseList(entries: List<StockEntry>, resetKey: String, countCo
                                 leading(entry)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(entry.name, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                    if (entry.count == 0) Text(emptyHint, fontSize = 14.sp, color = Color(0xFF9AA59F))
+                                    if (entry.count == 0) Text(emptyHint, fontSize = 14.sp, color = namuTone(0xFF9AA59F))
                                     else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                         NamuCountChip(countConcept, "${entry.count}$unit")
                                         NamuCountChip(NamuConcept.STOCK, "${farmNumber(entry.total)}주" + if (low) " 남음" else "",
-                                            color = if (low) Color(0xFF9A2A22) else Color(0xFF4A5A52), bold = low)
+                                            color = if (low) namuTone(0xFF9A2A22) else namuTone(0xFF4A5A52), bold = low)
                                     }
                                 }
                                 FarmChevron()
                             }
-                            if (index < shown.lastIndex) HorizontalDivider(color = Color(0xFFEDF1EE))
+                            if (index < shown.lastIndex) HorizontalDivider(color = namuTone(0xFFEDF1EE))
                         }
                     }
                 }
@@ -186,9 +187,9 @@ internal fun StockFarmList(state: ManagementUiState, initial: String, onSelect: 
                 NamuCountChip(NamuConcept.SPECIES, "${state.allSellingInventory.map { it.speciesId }.distinct().size}종")
                 NamuCountChip(NamuConcept.STOCK, "${farmNumber(state.allSellingInventory.sumOf { it.quantity.toLong() })}주")
                 if (lowCount > 0) Surface(onClick = { showLow = true }, shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFFBE9E7), border = BorderStroke(1.dp, Color(0xFFE7B4AE))) {
+                    color = namuTone(0xFFFBE9E7), border = BorderStroke(1.dp, namuTone(0xFFE7B4AE))) {
                     Text("${NamuColors.LOW_STOCK}주 이하 ${lowCount}건 ›", Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9A2A22))
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold, color = namuTone(0xFF9A2A22))
                 }
             }
         })) { onSelect(it.payload as FarmEntity) }
@@ -197,15 +198,15 @@ internal fun StockFarmList(state: ManagementUiState, initial: String, onSelect: 
         lowItems.forEach { (row, total) ->
             val farm = state.farmList.firstOrNull { it.farmId == row.farmId }
             Surface(onClick = { showLow = false; farm?.let(onSelect) }, shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, NamuColors.border), color = Color.White) {
+                border = BorderStroke(1.dp, NamuColors.border), color = NamuColors.surface) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NamuFarmAvatar(row.farmName, 36.dp)
                     Column(Modifier.weight(1f)) {
                         Text(row.farmName, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text(row.speciesName, fontSize = 14.sp, color = Color(0xFF4A5A52))
+                        Text(row.speciesName, fontSize = 14.sp, color = namuTone(0xFF4A5A52))
                     }
-                    Text("${farmNumber(total)}주", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9A2A22))
+                    Text("${farmNumber(total)}주", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = namuTone(0xFF9A2A22))
                 }
             }
         }
@@ -270,16 +271,16 @@ internal fun StockSpeciesFarmsPage(state: ManagementUiState, species: SpeciesEnt
                             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(row.farmName, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                 Text("${farmNumber(row.quantity)}주" + if (low) " 남음" else "", fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold, color = if (low) Color(0xFF9A2A22) else NamuColors.primary)
+                                    fontWeight = FontWeight.Bold, color = if (low) namuTone(0xFF9A2A22) else NamuColors.primary)
                             }
                             Text(listOf(stockSpec(row.age, row.size), row.plantType, row.quality).filter { it.isNotBlank() }
-                                .joinToString(" · ").ifBlank { "규격 없음" }, fontSize = 14.sp, color = Color(0xFF4A5A52))
+                                .joinToString(" · ").ifBlank { "규격 없음" }, fontSize = 14.sp, color = namuTone(0xFF4A5A52))
                             Text("도매 ${farmNumber(row.wholesalePrice)}원 · 판매 ${farmNumber(row.retailPrice)}원", fontSize = 14.sp, color = NamuColors.text)
                         }
                         val phone = farm?.phone.orEmpty().filter { it.isDigit() }
                         if (phone.isNotEmpty()) Surface(onClick = {
                             runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null))) }
-                        }, shape = RoundedCornerShape(50), border = BorderStroke(1.5.dp, NamuColors.primary), color = Color.White,
+                        }, shape = RoundedCornerShape(50), border = BorderStroke(1.5.dp, NamuColors.primary), color = NamuColors.surface,
                             modifier = Modifier.size(42.dp)) {
                             Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Call, "${row.farmName} 전화", Modifier.size(19.dp), tint = NamuColors.primary) }
                         }
@@ -294,8 +295,8 @@ internal fun StockSpeciesFarmsPage(state: ManagementUiState, species: SpeciesEnt
 
 @Composable
 private fun StockSortChip(label: String, active: Boolean, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = if (active) NamuColors.dark else Color.White,
-        border = BorderStroke(1.dp, if (active) NamuColors.dark else Color(0xFFC9D4CE))) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = if (active) NamuColors.dark else NamuColors.surface,
+        border = BorderStroke(1.dp, if (active) NamuColors.dark else namuTone(0xFFC9D4CE))) {
         Text(label, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold,
             color = if (active) Color.White else NamuColors.text)
     }
@@ -310,7 +311,7 @@ private fun StockFarmPickSheet(state: ManagementUiState, onClose: () -> Unit, on
         val farms = state.farmList.filter { stockInitialOf(it.farmName) == initial }.sortedBy { it.farmName }
         if (farms.isEmpty()) Text("이 초성에는 농원이 없어요", fontSize = 15.sp, color = NamuColors.muted)
         farms.forEach { farm ->
-            Surface(onClick = { onPick(farm) }, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, NamuColors.border), color = Color.White) {
+            Surface(onClick = { onPick(farm) }, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, NamuColors.border), color = NamuColors.surface) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(farm.farmName, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     FarmChevron()

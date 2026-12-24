@@ -1,5 +1,6 @@
 package com.example.namufarm.ui.farm
 
+import com.example.namufarm.ui.theme.namuTone
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,11 +53,11 @@ internal fun SpeciesList(viewModel: ManagementViewModel, initial: String, search
                         verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(item.speciesName, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text(details, fontSize = 14.sp, color = if (rows.isEmpty()) Color(0xFF9AA59F) else Color(0xFF4A5A52))
+                            Text(details, fontSize = 14.sp, color = if (rows.isEmpty()) namuTone(0xFF9AA59F) else namuTone(0xFF4A5A52))
                         }
                         FarmChevron()
                     }
-                    if (index < species.lastIndex) HorizontalDivider(color = Color(0xFFEDF1EE))
+                    if (index < species.lastIndex) HorizontalDivider(color = namuTone(0xFFEDF1EE))
                 }
             }
         }

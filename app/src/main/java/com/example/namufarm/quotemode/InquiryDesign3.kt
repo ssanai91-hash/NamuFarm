@@ -27,17 +27,17 @@ import com.example.namufarm.data.remote.inquiryLocalTime
 
 /** The selected colorful outline design, scoped to inquiries and mode navigation. */
 internal object InquiryDesign {
-    val ink = NamuColors.text
-    val muted = NamuColors.muted
-    val green = ModeDesign.inquiry
-    val mint = NamuColors.soft
-    val blue = Color(0xFF0969C1)
-    val sky = Color(0xFFEFF6FF)
-    val amber = Color(0xFFA85900)
-    val honey = Color(0xFFFFF7E6)
-    val coral = NamuColors.primary
-    val canvas = NamuColors.background
-    val line = NamuColors.border
+    val ink get() = NamuColors.text
+    val muted get() = NamuColors.muted
+    val green get() = ModeDesign.inquiry
+    val mint get() = NamuColors.soft
+    val blue get() = namuTone(0xFF0969C1)
+    val sky get() = namuTone(0xFFEFF6FF)
+    val amber get() = namuTone(0xFFA85900)
+    val honey get() = namuTone(0xFFFFF7E6)
+    val coral get() = NamuColors.primary
+    val canvas get() = NamuColors.background
+    val line get() = NamuColors.border
     val shape = RoundedCornerShape(14.dp)
     fun status(value: String?) = if (value == "closed") "완료" else "미처리"
     fun categoryColor(value: String?) = when (value) {
@@ -53,7 +53,7 @@ internal object InquiryDesign {
 }
 
 @Composable
-internal fun inquiryFieldColors(color: Color, tint: Color = Color.White) = OutlinedTextFieldDefaults.colors(
+internal fun inquiryFieldColors(color: Color, tint: Color = NamuColors.surface) = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = color, unfocusedBorderColor = color, cursorColor = color,
     focusedContainerColor = tint, unfocusedContainerColor = tint,
     focusedTextColor = InquiryDesign.ink, unfocusedTextColor = InquiryDesign.ink,
@@ -62,7 +62,7 @@ internal fun inquiryFieldColors(color: Color, tint: Color = Color.White) = Outli
 @Composable
 internal fun InquiryChoice(label: String, count: Int, selected: Boolean, color: Color,
                            tint: Color, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Surface(color = if (selected) InquiryDesign.mint else Color.White, shape = InquiryDesign.shape,
+    Surface(color = if (selected) InquiryDesign.mint else NamuColors.surface, shape = InquiryDesign.shape,
         border = BorderStroke(if (selected) 2.dp else 1.dp,
             if (selected) ModeDesign.inquiry else ModeDesign.line), modifier = modifier) {
         Column(Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
@@ -98,7 +98,7 @@ internal fun InquiryListCard(row: CustomerInquiryRemote, pending: Boolean, hasDr
     val category = row.inquiry?.category.orEmpty().ifBlank { "기타" }
     val at = runCatching { com.example.namufarm.data.remote.inquiryTimestamp(row.createdAt) }.getOrDefault(0L)
     if (row.status == "closed") {
-        Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), color = Color(0xFFFAFBFA),
+        Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), color = namuTone(0xFFFAFBFA),
             shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, NamuColors.border)) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -121,7 +121,7 @@ internal fun InquiryListCard(row: CustomerInquiryRemote, pending: Boolean, hasDr
                 val checking = pending || row.blockedDelivery
                 Text(if (checking) "결과 확인 중" else if (hasDraft) "초안 저장됨" else "답변 대기",
                     fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    color = if (checking) Color(0xFF1D4F91) else if (hasDraft) Color(0xFF8A5300) else NamuColors.danger)
+                    color = if (checking) namuTone(0xFF1D4F91) else if (hasDraft) namuTone(0xFF8A5300) else NamuColors.danger)
                 if (onDelete != null) InquiryDeleteButton(onDelete)
             }
             Text(customer, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -151,14 +151,14 @@ internal fun InquiryListCard(row: CustomerInquiryRemote, pending: Boolean, hasDr
 private fun InquiryDeleteButton(onDelete: () -> Unit) {
     // Extra left gap so the trash button does not touch the status text ("초안 저장됨").
     IconButton(onClick = onDelete, modifier = Modifier.padding(start = 10.dp).size(36.dp)
-        .background(Color(0xFFFDECEC), RoundedCornerShape(10.dp))) {
+        .background(namuTone(0xFFFDECEC), RoundedCornerShape(10.dp))) {
         Icon(Icons.Outlined.Delete, "문의 삭제", tint = NamuColors.danger, modifier = Modifier.size(19.dp))
     }
 }
 
 @Composable
 internal fun InquiryEmpty(noRecords: Boolean) {
-    Surface(color = Color.White, shape = InquiryDesign.shape, border = BorderStroke(1.2.dp, InquiryDesign.line),
+    Surface(color = NamuColors.surface, shape = InquiryDesign.shape, border = BorderStroke(1.2.dp, InquiryDesign.line),
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -179,7 +179,7 @@ internal fun InquirySendButton(label: String, icon: ImageVector, color: Color, e
                                modifier: Modifier, onClick: () -> Unit) {
     Button(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
         shape = InquiryDesign.shape, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White,
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = NamuColors.onPrimary,
             disabledContainerColor = color.copy(alpha = 0.12f), disabledContentColor = color.copy(alpha = 0.7f))) {
         Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(5.dp))
         Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -190,7 +190,7 @@ internal fun InquirySendButton(label: String, icon: ImageVector, color: Color, e
 internal fun InquiryChannel(label: String, icon: ImageVector, selected: Boolean, enabled: Boolean,
                             color: Color, modifier: Modifier, onClick: () -> Unit) {
     val content = if (enabled) color else InquiryDesign.muted
-    Surface(color = if (selected) color.copy(alpha = 0.07f) else Color.White,
+    Surface(color = if (selected) color.copy(alpha = 0.07f) else NamuColors.surface,
         border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) content else InquiryDesign.line),
         shape = RoundedCornerShape(7.dp), modifier = modifier) {
         Row(Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)

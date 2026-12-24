@@ -1,5 +1,6 @@
 package com.example.namufarm.ui.farm
 
+import com.example.namufarm.ui.theme.namuTone
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,11 +59,11 @@ internal fun StockSpeciesList(state: ManagementUiState, initial: String, search:
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(item.speciesName, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                             Text(detail, fontSize = 14.sp, fontWeight = if (low) FontWeight.Bold else FontWeight.Normal,
-                                color = if (!enabled || rows.isEmpty()) Color(0xFF9AA59F) else if (low) Color(0xFF9A2A22) else Color(0xFF4A5A52))
+                                color = if (!enabled || rows.isEmpty()) namuTone(0xFF9AA59F) else if (low) namuTone(0xFF9A2A22) else namuTone(0xFF4A5A52))
                         }
                         FarmChevron()
                     }
-                    if (index < species.lastIndex) HorizontalDivider(color = Color(0xFFEDF1EE))
+                    if (index < species.lastIndex) HorizontalDivider(color = namuTone(0xFFEDF1EE))
                 }
                 // No description line above the list (사용자 확정 시안); the toggle lives at the bottom.
                 val toggle = if (stockedOnly && others > 0) "다른 묘목에 재고 입력 · ${others}종" to true

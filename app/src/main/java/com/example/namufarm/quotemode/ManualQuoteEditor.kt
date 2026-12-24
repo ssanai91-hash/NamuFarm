@@ -43,9 +43,9 @@ import com.google.gson.Gson
 private val draftSaver = Saver<SellerQuoteDraft, String>(
     save = { Gson().toJson(it) }, restore = { Gson().fromJson(it, SellerQuoteDraft::class.java) })
 
-private val editorGreen = NamuColors.primary
-private val editorMuted = NamuColors.muted
-private val editorBorder = NamuColors.border
+private val editorGreen get() = NamuColors.primary
+private val editorMuted get() = NamuColors.muted
+private val editorBorder get() = NamuColors.border
 
 
 private fun displayEditorPhone(raw: String): String {
@@ -72,7 +72,7 @@ internal fun ConfirmQuoteSentDialog(onDismiss: () -> Unit, onConfirm: (String) -
         else -> "none"
     }
     var selected by remember(suggested) { mutableStateOf(suggested) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White,
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = NamuColors.surface,
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -80,7 +80,7 @@ internal fun ConfirmQuoteSentDialog(onDismiss: () -> Unit, onConfirm: (String) -
             Text("문자·메일 앱을 연 것만으로는 발송 완료가 아니에요. 실제로 보냈을 때만 견적완료를 눌러주세요.", fontSize = 15.sp)
             listOf("sms" to "문자로 보냈어요", "email" to "메일로 보냈어요", "both" to "문자와 메일 모두 보냈어요")
                 .forEach { (value, label) ->
-                    Surface(shape = RoundedCornerShape(12.dp), color = if (selected == value) NamuColors.soft else Color.White,
+                    Surface(shape = RoundedCornerShape(12.dp), color = if (selected == value) NamuColors.soft else NamuColors.surface,
                         border = BorderStroke(1.dp, if (selected == value) NamuColors.primary else NamuColors.border)) {
                         Column(Modifier.fillMaxWidth().clickable { selected = value }.padding(8.dp)) {
                             Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,7 +120,7 @@ private fun EditorDialog(
         Surface(Modifier.fillMaxSize().imePadding().testTag("namu_dialog"),
             color = NamuColors.background) {
             Column {
-                Surface(color = Color.White) {
+                Surface(color = NamuColors.surface) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onDismiss) {
@@ -141,7 +141,7 @@ private fun EditorDialog(
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxWidth(), content = content)
-                Surface(color = Color.White, shadowElevation = 4.dp,
+                Surface(color = NamuColors.surface, shadowElevation = 4.dp,
                     shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding()
                         .heightIn(max = if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) 128.dp else 260.dp)
@@ -221,7 +221,7 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
             Text("합계 · ${String.format("%,d", quantity)}주 · " +
                 if (draft.prepaid) "택배비 선불 ${money(draft.shipping().toLong())}" else "택배비 후불(착불)",
                 Modifier.weight(1f), fontSize = 14.sp, color = NamuColors.muted)
-            Text(amount?.let(::money) ?: "단가 입력 필요", color = NamuColors.dark,
+            Text(amount?.let(::money) ?: "단가 입력 필요", color = NamuColors.strong,
                 fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         (error ?: message?.takeIf { messageIsError })?.let {

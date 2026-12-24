@@ -29,12 +29,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.namufarm.ui.theme.NamuColors
 import com.example.namufarm.ui.theme.NamuTheme
+import com.example.namufarm.ui.theme.applyNamuWindow
 import kotlinx.coroutines.delay
 
 /** Separate settings Activity so notifications never navigate away from an unsaved quote. */
 class WebsiteCallSettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NamuColors.load(this)
+        applyNamuWindow(this)
         setContent { NamuTheme { WebsiteCallSettings(lifecycle = lifecycle, onClose = { finish() }) } }
     }
 

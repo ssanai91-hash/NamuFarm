@@ -1,5 +1,6 @@
 package com.example.namufarm.ui.farm
 
+import com.example.namufarm.ui.theme.namuTone
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -62,14 +63,14 @@ internal fun StockEditor(viewModel: ManagementViewModel, original: InventoryDisp
             "${state.selectedSpecies?.speciesName.orEmpty()} · ${state.selectedFarm?.farmName.orEmpty()}", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (original != null) Surface(color = Color(0xFFFDF1DC), shape = RoundedCornerShape(12.dp)) {
+            if (original != null) Surface(color = namuTone(0xFFFDF1DC), shape = RoundedCornerShape(12.dp)) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.WarningAmber, null, Modifier.size(20.dp), tint = Color(0xFF6B4300))
+                    Icon(Icons.Outlined.WarningAmber, null, Modifier.size(20.dp), tint = namuTone(0xFF6B4300))
                     Text(buildAnnotatedString {
                         append("규격을 바꾸면 ")
                         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("새 재고로 추가") }
                         append("돼요 (기존 재고 유지)")
-                    }, fontSize = 15.sp, lineHeight = 20.3.sp, color = Color(0xFF6B4300))
+                    }, fontSize = 15.sp, lineHeight = 20.3.sp, color = namuTone(0xFF6B4300))
                 }
             }
             NamuCard {
@@ -138,7 +139,7 @@ internal fun StockEditor(viewModel: ManagementViewModel, original: InventoryDisp
                     viewModel.setQuantity(0)
                     confirmSave = true
                 }, modifier = Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.5.dp, Color(0xFFE2B4AE))) {
+                    border = BorderStroke(1.5.dp, namuTone(0xFFE2B4AE))) {
                     Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = NamuColors.danger)
                     Text("재고 삭제", color = NamuColors.danger, fontSize = 15.sp)
                 }
@@ -195,7 +196,7 @@ internal fun SmallAdjust(label: String, onClick: () -> Unit, circle: Boolean = f
         modifier = Modifier.semantics { this.selected = selected },
         shape = if (circle) CircleShape else RoundedCornerShape(22.dp),
         border = if (selected) BorderStroke(2.dp, NamuColors.primary) else null,
-        color = if (selected) NamuColors.soft else Color.White) {
+        color = if (selected) NamuColors.soft else NamuColors.surface) {
         val bounds = if (circle) Modifier.size(48.dp) else
             Modifier.then(if (width != null) Modifier.width(width) else Modifier.padding(horizontal = 7.dp)).heightIn(min = 44.dp)
         Box(bounds, contentAlignment = Alignment.Center) {
@@ -208,7 +209,7 @@ internal fun SmallAdjust(label: String, onClick: () -> Unit, circle: Boolean = f
 @Composable
 internal fun SpecValue(text: String, modifier: Modifier, empty: Boolean) {
     Surface(modifier.widthIn(min = 64.dp).heightIn(min = 44.dp), shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.5.dp, NamuColors.input), color = Color.White) {
+        border = BorderStroke(1.5.dp, NamuColors.input), color = NamuColors.surface) {
         Box(Modifier.padding(4.dp), contentAlignment = Alignment.Center) {
             Text(if (empty) "없음" else text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 color = if (empty) NamuColors.muted else NamuColors.text, textAlign = TextAlign.Center)
@@ -226,7 +227,7 @@ internal fun SpecChoice(label: String, options: List<String>, selected: String, 
                 val active = value == selected
                 Surface(onClick = { onSelect(value) }, modifier = Modifier.widthIn(min = 56.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(if (active) 2.dp else 1.dp, if (active) NamuColors.primary else NamuColors.input),
-                    color = if (active) NamuColors.soft else Color.White) {
+                    color = if (active) NamuColors.soft else NamuColors.surface) {
                     Box(Modifier.padding(3.dp), contentAlignment = Alignment.Center) {
                         Text(value.ifBlank { "없음" }, fontSize = 15.sp, textAlign = TextAlign.Center,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, color = if (active) NamuColors.primary else NamuColors.text)
@@ -240,10 +241,10 @@ internal fun SpecChoice(label: String, options: List<String>, selected: String, 
 @Composable
 private fun NumberAdjust(label: String, value: Int, unit: String, increments: List<Int>, onValue: (Int) -> Unit, onEdit: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(40.dp), fontSize = 15.sp, color = Color(0xFF33423A))
+        Text(label, Modifier.width(40.dp), fontSize = 15.sp, color = namuTone(0xFF33423A))
         Spacer(Modifier.width(4.dp))
         Surface(onClick = onEdit, modifier = Modifier.weight(1f).heightIn(min = 44.dp), shape = RoundedCornerShape(10.dp),
-            color = Color.White, border = BorderStroke(1.5.dp, NamuColors.input)) {
+            color = NamuColors.surface, border = BorderStroke(1.5.dp, NamuColors.input)) {
             Text("${farmNumber(value)} $unit", Modifier.padding(horizontal = 12.dp, vertical = 9.dp), textAlign = TextAlign.End,
                 fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
@@ -252,13 +253,13 @@ private fun NumberAdjust(label: String, value: Int, unit: String, increments: Li
         increments.forEach { delta ->
             OutlinedButton(onClick = { onValue((value.toLong() + delta).coerceAtMost(999999999L).toInt()) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp), border = BorderStroke(1.dp, Color(0xFFC9D4CE))) {
+                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp), border = BorderStroke(1.dp, namuTone(0xFFC9D4CE))) {
                 Text(when (delta) { 1000 -> "+1천"; 10000 -> "+1만"; else -> "+$delta" }, fontSize = 15.sp)
             }
         }
         OutlinedButton(onClick = { onValue(0) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(18.dp),
-            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp), border = BorderStroke(1.dp, Color(0xFFECC9C4))) {
-            Text("지우기", fontSize = 15.sp, color = Color(0xFF9A2A22))
+            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp), border = BorderStroke(1.dp, namuTone(0xFFECC9C4))) {
+            Text("지우기", fontSize = 15.sp, color = namuTone(0xFF9A2A22))
         }
     }
 }

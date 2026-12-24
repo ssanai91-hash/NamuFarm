@@ -1,5 +1,9 @@
 package com.example.namufarm
 
+import com.example.namufarm.ui.theme.NamuColors
+import com.example.namufarm.ui.theme.NamuSystemBars
+import com.example.namufarm.ui.theme.applyNamuWindow
+import com.example.namufarm.ui.theme.namuTone
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,10 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.lifecycleScope
@@ -45,13 +47,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
-        @Suppress("DEPRECATION")
-        window.statusBarColor = android.graphics.Color.WHITE
+        NamuColors.load(this)
+        applyNamuWindow(this)
 
         if (com.example.namufarm.data.DataMaintenance.active) {
             setContent { com.example.namufarm.ui.theme.NamuTheme {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("자료를 보존하는 중입니다. 잠시 기다려주세요.") }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("자료를 보존하는 중입니다. 잠시 기다려주세요.", color = NamuColors.text) }
             } }
             lifecycleScope.launch {
                 com.example.namufarm.data.DataMaintenance.state.first { !it }
@@ -113,6 +114,7 @@ class MainActivity : ComponentActivity() {
             }, resumeUi = { if (!isFinishing && !isDestroyed) recreate() })
 
         setContent {
+            NamuSystemBars()
             val navController = rememberNavController()
 
             NavHost(navController = navController, startDestination = "splash") {
@@ -144,13 +146,13 @@ fun SplashScreen(onTimeout: () -> Unit) {
         onTimeout()
     }
     Box(
-        modifier = Modifier.fillMaxSize().background(Color(0xFFE8F5E9)),
+        modifier = Modifier.fillMaxSize().background(namuTone(0xFFE8F5E9)),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Outlined.Park, null, Modifier.size(96.dp), tint = com.example.namufarm.ui.theme.NamuColors.primary)
-            Text("나무팜 NamuFarm", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2E7D32))
-            Text("재고 및 견적 관리 시스템", fontSize = 14.sp, color = Color(0xFF388E3C))
+            Icon(Icons.Outlined.Park, null, Modifier.size(96.dp), tint = NamuColors.primary)
+            Text("나무팜 NamuFarm", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = namuTone(0xFF2E7D32))
+            Text("재고 및 견적 관리 시스템", fontSize = 14.sp, color = namuTone(0xFF388E3C))
         }
         // B안: 화면 맨 아래 회사 정보. 공식견적서 발행자 정보와 같은 값(설정 변경 시 함께 바뀜).
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -163,9 +165,9 @@ fun SplashScreen(onTimeout: () -> Unit) {
             val owner = listOf(issuer.businessName.trim(),
                 issuer.representative.trim().takeIf { it.isNotEmpty() }?.let { "대표 $it" }.orEmpty())
                 .filter { it.isNotEmpty() }.joinToString(" · ")
-            if (owner.isNotEmpty()) Text(owner, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFF2E7D32))
+            if (owner.isNotEmpty()) Text(owner, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = namuTone(0xFF2E7D32))
             if (issuer.businessNumber.isNotBlank()) Text("사업자등록번호 ${issuer.businessNumber.trim()}",
-                fontSize = 13.sp, color = Color(0xFF5E8B68))
+                fontSize = 13.sp, color = namuTone(0xFF5E8B68))
         }
     }
 }

@@ -80,10 +80,10 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
     NamuTheme {
         Scaffold(containerColor = NamuColors.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = {
-                if (bottomBarVisible) Surface(color = Color.White, shadowElevation = 2.dp) {
+                if (bottomBarVisible) Surface(color = NamuColors.surface, shadowElevation = 2.dp) {
                     Column(Modifier.navigationBarsPadding()) {
                         HorizontalDivider(color = NamuColors.border)
-                        NavigationBar(containerColor = Color.White, tonalElevation = 0.dp,
+                        NavigationBar(containerColor = NamuColors.surface, tonalElevation = 0.dp,
                             modifier = Modifier.height(if (LocalDensity.current.fontScale > 1.15f) 116.dp else 92.dp), windowInsets = WindowInsets(0, 0, 0, 0)) {
                             labels.forEachIndexed { index, label ->
                                 val count = when (index) {
@@ -95,7 +95,7 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
                                     onClick = { requestMove(index) },
                                     icon = {
                                         BadgedBox(badge = { if (count > 0) Badge(containerColor = NamuColors.danger,
-                                            contentColor = Color.White) { Text("$count", fontSize = 14.sp) } }) {
+                                            contentColor = NamuColors.onPrimary) { Text("$count", fontSize = 14.sp) } }) {
                                             Icon(icons[index], null, Modifier.size(24.dp))
                                         }
                                     }, label = { Text(if (index == 3) "농원·\n묘목" else label, fontSize = 15.sp, maxLines = 2,
@@ -140,7 +140,7 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
                         val visual = concepts[index].visual
                         val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
                         Column(Modifier.weight(1f).shadow(2.dp, shape)
-                            .background(if (active) visual.background else Color.White, shape)
+                            .background(if (active) visual.background else NamuColors.surface, shape)
                             .padding(horizontal = 2.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(icons[index], null, Modifier.size(20.dp), tint = if (active) visual.ink else NamuColors.muted)

@@ -36,11 +36,11 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-private val documentGreen = NamuColors.primary
-private val documentBlue = Color(0xFF0969CE)
-private val documentInk = Color(0xFF17212B)
-private val documentMuted = Color(0xFF6B7280)
-private val documentLine = Color(0xFFE2E6ED)
+private val documentGreen get() = NamuColors.primary
+private val documentBlue get() = namuTone(0xFF0969CE)
+private val documentInk get() = namuTone(0xFF17212B)
+private val documentMuted get() = namuTone(0xFF6B7280)
+private val documentLine get() = namuTone(0xFFE2E6ED)
 
 /** Selected document-style confirmation. Sharing never changes the saved delivery state. */
 @Composable
@@ -104,7 +104,7 @@ internal fun InitialConfirmedQuoteDialog(request: WebQuoteRequestEntity, draft: 
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
                     border = BorderStroke(1.5.dp, documentGreen),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = documentGreen, containerColor = Color(0xFFF9FCF9))) {
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = documentGreen, containerColor = namuTone(0xFFF9FCF9))) {
                     Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(21.dp))
                     Spacer(Modifier.width(6.dp)); Text("문자 발송", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
@@ -123,17 +123,17 @@ internal fun InitialConfirmedQuoteDialog(request: WebQuoteRequestEntity, draft: 
             item {
                 if (record != null && record.revision > 0) {
                     Text("수정 ${record.revision}회 · ${resultDate(record.revisedAt)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = documentGreen)
-                    Surface(color = Color(0xFFFDF1DC), shape = RoundedCornerShape(10.dp)) {
+                    Surface(color = namuTone(0xFFFDF1DC), shape = RoundedCornerShape(10.dp)) {
                         Text(if (record.shared != null) "수정한 내용은 서버에 저장되어 PC 나피·다른 휴대폰에도 같은 견적으로 보여요."
                             else "수정한 내용은 이 휴대폰에만 저장돼요. PC 나피에서 입금확인할 때는 PC에서도 같은 내용으로 수정해주세요.",
-                            Modifier.padding(12.dp), fontSize = 14.sp, color = Color(0xFF6B4300))
+                            Modifier.padding(12.dp), fontSize = 14.sp, color = namuTone(0xFF6B4300))
                     }
                     if (record.revisedUnsent()) Text("수정 후 미발송", fontSize = 14.sp, color = NamuColors.danger, fontWeight = FontWeight.Bold)
                     if (record.originalDraft != null) TextButton(onClick = { firstQuote = true }) { Text("처음 견적 보기") }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("고객 정보", Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = documentInk)
-                    Surface(color = Color(0xFFE1F2E4), shape = RoundedCornerShape(6.dp)) {
+                    Surface(color = namuTone(0xFFE1F2E4), shape = RoundedCornerShape(6.dp)) {
                         Text("견적확정", Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             color = documentGreen, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
@@ -157,17 +157,17 @@ internal fun InitialConfirmedQuoteDialog(request: WebQuoteRequestEntity, draft: 
                     Text(recipient.ifBlank { "—" }, fontSize = 16.sp, color = documentInk)
                     if (recipient.trim() == "시작") {
                         Spacer(Modifier.width(8.dp))
-                        Surface(color = Color(0xFFFFF4D9), shape = RoundedCornerShape(8.dp)) {
+                        Surface(color = namuTone(0xFFFFF4D9), shape = RoundedCornerShape(8.dp)) {
                             Row(Modifier.padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Info, null, Modifier.size(15.dp), tint = Color(0xFFB46B00))
-                                Spacer(Modifier.width(3.dp)); Text("확인 필요", fontSize = 13.sp, color = Color(0xFF9A5C00))
+                                Icon(Icons.Outlined.Info, null, Modifier.size(15.dp), tint = namuTone(0xFFB46B00))
+                                Spacer(Modifier.width(3.dp)); Text("확인 필요", fontSize = 13.sp, color = namuTone(0xFF9A5C00))
                             }
                         }
                     }
                 }
                 val email = draft?.recipient?.customerEmail ?: request.customerEmail
                 if (email.isNotBlank()) DocumentInfoRow("이메일") { Text(email, fontSize = 14.sp, color = documentInk) }
-                Surface(color = Color(0xFFFFF8DB), shape = RoundedCornerShape(10.dp),
+                Surface(color = namuTone(0xFFFFF8DB), shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp)) {
                     Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.CalendarMonth, null, tint = documentGreen, modifier = Modifier.size(32.dp))
@@ -179,13 +179,13 @@ internal fun InitialConfirmedQuoteDialog(request: WebQuoteRequestEntity, draft: 
                     }
                 }
                 DocumentSectionTitle("주문 내역 · ${rows.size}품목")
-                Surface(color = Color(0xFFF3F5F8), border = BorderStroke(0.5.dp, documentLine),
+                Surface(color = namuTone(0xFFF3F5F8), border = BorderStroke(0.5.dp, documentLine),
                     shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)) {
                     DocumentTableRow("품목명", "규격", "수량·단가", "판매금액", header = true)
                 }
             }
             itemsIndexed(rows) { index, row ->
-                Surface(color = Color.White, border = BorderStroke(0.5.dp, documentLine),
+                Surface(color = NamuColors.surface, border = BorderStroke(0.5.dp, documentLine),
                     shape = if (index == rows.lastIndex) RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp) else RoundedCornerShape(0.dp)) {
                     Column {
                         DocumentTableRow(row.name, row.spec.ifBlank { "—" },
@@ -204,7 +204,7 @@ internal fun InitialConfirmedQuoteDialog(request: WebQuoteRequestEntity, draft: 
                     DocumentAmountRow(if (draft?.prepaid == true) "택배비(선불)" else "택배비(후불)",
                         if (draft?.prepaid == true) "${resultNumber(shipping)}원" else "착불")
                     if (tax > 0) DocumentAmountRow("추가 세액", "${resultNumber(tax)}원")
-                    Surface(color = Color(0xFFEEF6FF), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Surface(color = namuTone(0xFFEEF6FF), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("총금액", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = documentBlue)

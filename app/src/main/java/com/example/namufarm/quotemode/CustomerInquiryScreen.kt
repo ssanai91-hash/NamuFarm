@@ -40,13 +40,13 @@ import androidx.compose.ui.graphics.Color
 import com.example.namufarm.viewmodel.CustomerInquiryState
 import com.example.namufarm.viewmodel.CustomerInquiryViewModel
 
-private val Forest800 = InquiryDesign.ink
-private val Forest700 = InquiryDesign.green
-private val Forest50 = InquiryDesign.mint
-private val Ink500 = InquiryDesign.muted
-private val Amber600 = InquiryDesign.amber
-private val Canvas = InquiryDesign.canvas
-private val White = Color.White
+private val Forest800 get() = InquiryDesign.ink
+private val Forest700 get() = InquiryDesign.green
+private val Forest50 get() = InquiryDesign.mint
+private val Ink500 get() = InquiryDesign.muted
+private val Amber600 get() = InquiryDesign.amber
+private val Canvas get() = InquiryDesign.canvas
+private val White get() = NamuColors.surface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,7 +82,7 @@ fun CustomerInquiryScreen(viewModel: CustomerInquiryViewModel) {
             leadingIcon = { Icon(Icons.Outlined.Search, null, tint = InquiryDesign.blue) },
             shape = InquiryDesign.shape, colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = ModeDesign.inquiry, unfocusedBorderColor = ModeDesign.line,
-                focusedContainerColor = Color.White, unfocusedContainerColor = Color.White),
+                focusedContainerColor = NamuColors.surface, unfocusedContainerColor = NamuColors.surface),
             modifier = Modifier.fillMaxWidth())
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = InquiryDesign.blue, trackColor = InquiryDesign.sky)
         if (selected == null) state.message?.let { message ->
@@ -187,7 +187,7 @@ private fun InquiryDetailDialog(row: CustomerInquiryRemote, state: CustomerInqui
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(row.inquiry?.customerName.orEmpty(), Modifier.weight(1f), fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Surface(color = if (row.status == "closed") Color(0xFFEAF3EB) else Color(0xFFFFF2DF),
+                                    Surface(color = if (row.status == "closed") namuTone(0xFFEAF3EB) else namuTone(0xFFFFF2DF),
                                         shape = RoundedCornerShape(7.dp)) {
                                         Text(InquiryDesign.status(row.status), Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                             color = if (row.status == "closed") green else Amber600,

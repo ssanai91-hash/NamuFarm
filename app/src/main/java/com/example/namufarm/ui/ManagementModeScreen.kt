@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import com.example.namufarm.data.InventoryDisplayRow
 import com.example.namufarm.quotemode.components.*
 import com.example.namufarm.ui.farm.*
+import androidx.compose.ui.graphics.Color
 import com.example.namufarm.ui.theme.*
 import com.example.namufarm.viewmodel.ManagementViewModel
 import com.google.gson.Gson
@@ -139,7 +140,8 @@ fun ManagementModeScreen(viewModel: ManagementViewModel, onBack: () -> Unit,
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { data ->
-            Snackbar(data, containerColor = if (feedbackError) NamuColors.danger else NamuColors.dark)
+            Snackbar(data, containerColor = if (feedbackError) NamuColors.danger else NamuColors.dark,
+                contentColor = if (feedbackError) NamuColors.onPrimary else Color.White)
         }
     }
     if (showInventoryReview && inventoryReview.differences.isNotEmpty()) InventoryReviewSheet(inventoryReview, state,

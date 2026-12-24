@@ -1,5 +1,6 @@
 package com.example.namufarm.quotemode.components
 
+import com.example.namufarm.ui.theme.namuTone
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -13,6 +14,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.ui.unit.sp
 import com.example.namufarm.ui.theme.NamuColors
 import androidx.compose.foundation.BorderStroke
@@ -60,20 +63,20 @@ internal fun NamuDialog(
         Surface(
             modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(if (documentStyle) 1f else 0.96f).imePadding().testTag("namu_dialog"),
             shape = if (documentStyle) RoundedCornerShape(12.dp) else MaterialTheme.shapes.extraLarge,
-            color = if (documentStyle) Color.White else MaterialTheme.colorScheme.background
+            color = if (documentStyle) NamuColors.surface else MaterialTheme.colorScheme.background
         ) {
             Column {
                 NamuDialogHeader(title, subtitle, onDismiss, compact = compact, documentStyle = documentStyle)
-                if (documentStyle) HorizontalDivider(color = Color(0xFFE2E6ED))
+                if (documentStyle) HorizontalDivider(color = namuTone(0xFFE2E6ED))
                 Column(Modifier.weight(1f).fillMaxWidth(), content = content)
                 if (snackbarHostState != null) SnackbarHost(snackbarHostState)
-                Surface(color = if (documentStyle) Color.White else MaterialTheme.colorScheme.surface) {
+                Surface(color = if (documentStyle) NamuColors.surface else MaterialTheme.colorScheme.surface) {
                     Column(
                         Modifier.fillMaxWidth().navigationBarsPadding()
                             .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 8.dp else 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (documentStyle) HorizontalDivider(color = Color(0xFFE2E6ED))
+                        if (documentStyle) HorizontalDivider(color = namuTone(0xFFE2E6ED))
                         actions()
                     }
                 }
@@ -85,7 +88,7 @@ internal fun NamuDialog(
 @Composable
 internal fun NamuDialogHeader(title: String, subtitle: String, onClose: () -> Unit, compact: Boolean = false,
                               documentStyle: Boolean = false) {
-    Surface(color = if (documentStyle) Color.White else MaterialTheme.colorScheme.surface) {
+    Surface(color = if (documentStyle) NamuColors.surface else MaterialTheme.colorScheme.surface) {
         Row(
             Modifier.fillMaxWidth().padding(start = if (compact) 16.dp else 20.dp,
                 top = if (compact) 6.dp else 12.dp, end = 8.dp, bottom = if (compact) 8.dp else 16.dp),
@@ -273,17 +276,17 @@ internal data class NamuSegment(val label: String, val count: Int? = null, val c
 @Composable
 internal fun NamuSegmented(options: List<NamuSegment>, selected: Int, onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().heightIn(min = 44.dp).background(Color(0xFFEEF2EF), RoundedCornerShape(12.dp))
+    Row(modifier.fillMaxWidth().heightIn(min = 44.dp).background(namuTone(0xFFEEF2EF), RoundedCornerShape(12.dp))
         .padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEachIndexed { index, option ->
             val active = index == selected
             Surface(onClick = { onSelect(index) }, modifier = Modifier.weight(1f).heightIn(min = 36.dp),
-                shape = RoundedCornerShape(9.dp), color = if (active) Color.White else Color.Transparent,
+                shape = RoundedCornerShape(9.dp), color = if (active) NamuColors.raised else Color.Transparent,
                 shadowElevation = if (active) 1.dp else 0.dp) {
                 Row(Modifier.padding(horizontal = 3.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     option.concept?.let { NamuIconTile(it.visual, 22.dp, Modifier.padding(end = 5.dp)) }
-                    Text(option.label, fontSize = 15.sp, color = if (active) NamuColors.text else Color(0xFF4A5A52),
+                    Text(option.label, fontSize = 15.sp, color = if (active) NamuColors.text else namuTone(0xFF4A5A52),
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f, fill = false))
                     option.count?.let { Text(String.format(Locale.KOREA, "%,d", it), Modifier.padding(start = 3.dp), fontSize = 15.sp,
@@ -298,7 +301,7 @@ internal fun NamuSegmented(options: List<NamuSegment>, selected: Int, onSelect: 
 @Composable
 internal fun NamuTopBar(title: String, syncText: String? = null, onSync: (() -> Unit)? = null,
     concept: NamuConcept? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    Surface(color = Color.White) {
+    Surface(color = NamuColors.surface) {
         BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 20.dp, end = 12.dp)) {
             val actionWidth = maxWidth * 0.68f
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -323,15 +326,27 @@ internal fun NamuTopBar(title: String, syncText: String? = null, onSync: (() -> 
 @Composable
 internal fun NamuTopBarButton(text: String, onClick: () -> Unit, primary: Boolean = false, enabled: Boolean = true,
     icon: ImageVector? = null) {
-    val ink = if (primary) Color.White else Color(0xFF3F4F47)
+    val ink = if (primary) NamuColors.onPrimary else namuTone(0xFF3F4F47)
     Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(19.dp),
-        color = if (primary) NamuColors.primary else Color.White,
-        border = if (primary) null else BorderStroke(1.5.dp, Color(0xFFC9D4CE))) {
+        color = if (primary) NamuColors.primary else NamuColors.surface,
+        border = if (primary) null else BorderStroke(1.5.dp, namuTone(0xFFC9D4CE))) {
         Row(Modifier.height(38.dp).widthIn(min = 88.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
             icon?.let { Icon(it, null, Modifier.size(17.dp), tint = ink) }
             Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1)
         }
+    }
+}
+
+/** 밝은 화면 ↔ 어두운 화면. The icon shows the mode it switches to; only this phone's display changes. */
+@Composable
+internal fun NamuDisplayButton() {
+    val context = LocalContext.current
+    val dark = NamuColors.isDark
+    OutlinedIconButton(onClick = { NamuColors.choose(context, !dark) }, modifier = Modifier.size(44.dp),
+        border = BorderStroke(1.5.dp, namuTone(0xFFC9D4CE))) {
+        Icon(if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+            if (dark) "밝은 화면으로 바꾸기" else "어두운 화면으로 바꾸기", Modifier.size(22.dp), tint = namuTone(0xFF3F4F47))
     }
 }
 
@@ -368,13 +383,13 @@ internal fun NamuSmsButton(phone: String, modifier: Modifier = Modifier, enabled
 @Composable
 internal fun NamuStatusBadge(stage: String) {
     val pair = when (stage) {
-        "신규", "구매", "배송", "구매·배송" -> Color(0xFF1D4F91) to Color(0xFFE7F0FB)
-        "견적확정", "공식견적서", "공식견적서 요청" -> Color(0xFF8A5300) to Color(0xFFFDF1DC)
-        "입금확인", "묘목", "재배", "묘목·재배" -> Color(0xFF1E6B3F) to Color(0xFFE3F2E8)
-        "배송준비" -> Color(0xFF0B5F56) to Color(0xFFDFF1EF)
-        "송장등록" -> Color(0xFF5B3C9E) to Color(0xFFEFE9FB)
-        "취소", "오류" -> Color(0xFF9A2A22) to Color(0xFFFBE9E7)
-        else -> Color(0xFF46545C) to Color(0xFFECEFF1)
+        "신규", "구매", "배송", "구매·배송" -> namuTone(0xFF1D4F91) to namuTone(0xFFE7F0FB)
+        "견적확정", "공식견적서", "공식견적서 요청" -> namuTone(0xFF8A5300) to namuTone(0xFFFDF1DC)
+        "입금확인", "묘목", "재배", "묘목·재배" -> namuTone(0xFF1E6B3F) to namuTone(0xFFE3F2E8)
+        "배송준비" -> namuTone(0xFF0B5F56) to namuTone(0xFFDFF1EF)
+        "송장등록" -> namuTone(0xFF5B3C9E) to namuTone(0xFFEFE9FB)
+        "취소", "오류" -> namuTone(0xFF9A2A22) to namuTone(0xFFFBE9E7)
+        else -> namuTone(0xFF46545C) to namuTone(0xFFECEFF1)
     }
     Surface(color = pair.second, shape = RoundedCornerShape(7.dp)) {
         Text(stage, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -386,7 +401,7 @@ internal fun NamuStatusBadge(stage: String) {
 internal fun NamuDashedAdd(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     TextButton(onClick, modifier.fillMaxWidth().heightIn(min = 48.dp).drawBehind {
         val width = 1.5.dp.toPx()
-        drawRoundRect(Color(0xFF6FA184), cornerRadius = CornerRadius(12.dp.toPx()),
+        drawRoundRect(namuTone(0xFF6FA184), cornerRadius = CornerRadius(12.dp.toPx()),
             style = Stroke(width = width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))))
     }, shape = RoundedCornerShape(12.dp)) {
         Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
@@ -437,12 +452,12 @@ internal fun NamuChosungRow(selected: String, total: Int, onSelect: (String) -> 
             Surface(onClick = { onSelect(initial) }, enabled = enabled,
                 modifier = if (initial == "전체") Modifier.heightIn(min = 40.dp) else Modifier.size(40.dp),
                 shape = androidx.compose.foundation.shape.CircleShape,
-                border = BorderStroke(1.dp, if (!enabled) Color(0xFFE3E8E5) else if (active) NamuColors.primary else Color(0xFFC9D4CE)),
-                color = if (!enabled) Color(0xFFF6F7F6) else if (active) NamuColors.primary else Color.White) {
+                border = BorderStroke(1.dp, if (!enabled) namuTone(0xFFE3E8E5) else if (active) NamuColors.primary else namuTone(0xFFC9D4CE)),
+                color = if (!enabled) namuTone(0xFFF6F7F6) else if (active) NamuColors.primary else NamuColors.surface) {
                 Box(Modifier.then(if (initial == "전체") Modifier.padding(horizontal = 14.dp, vertical = 8.dp) else Modifier),
                     contentAlignment = Alignment.Center) {
                     Text(if (initial == "전체") "전체 ${String.format(Locale.KOREA, "%,d", total)}" else initial, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                        color = if (!enabled) Color(0xFF9AA59F) else if (active) Color.White else Color(0xFF1F573B))
+                        color = if (!enabled) namuTone(0xFF9AA59F) else if (active) NamuColors.onPrimary else namuTone(0xFF1F573B))
                 }
             }
         }

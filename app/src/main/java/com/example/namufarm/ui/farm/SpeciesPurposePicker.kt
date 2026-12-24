@@ -1,5 +1,6 @@
 package com.example.namufarm.ui.farm
 
+import com.example.namufarm.ui.theme.namuTone
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -39,10 +40,10 @@ internal fun SpeciesPurposeFilter(selectedLabel: String, onSelect: (String) -> U
             val checked = value == selectedLabel
             Surface(onClick = { onSelect(value) }, modifier = Modifier.semantics { selected = checked },
                 shape = RoundedCornerShape(20.dp),
-                color = if (checked) NamuColors.primary else Color.White,
-                border = BorderStroke(1.dp, if (checked) NamuColors.primary else Color(0xFFC9D4CE))) {
+                color = if (checked) NamuColors.primary else NamuColors.surface,
+                border = BorderStroke(1.dp, if (checked) NamuColors.primary else namuTone(0xFFC9D4CE))) {
                 Box(Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Text(label, fontSize = 15.sp, color = if (checked) Color.White else NamuColors.text,
+                    Text(label, fontSize = 15.sp, color = if (checked) NamuColors.onPrimary else NamuColors.text,
                         fontWeight = if (checked) FontWeight.Bold else FontWeight.Normal)
                 }
             }
@@ -54,14 +55,14 @@ internal fun SpeciesPurposeFilter(selectedLabel: String, onSelect: (String) -> U
 internal fun SpeciesPurposePicker(selectedLabels: List<String>, legacyValues: List<String>,
     suggested: Boolean, error: String?, onToggle: (String) -> Unit, onRemoveLegacy: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("용도 (여러 개 선택)", fontSize = 14.sp, color = Color(0xFF4A5A52))
+        Text("용도 (여러 개 선택)", fontSize = 14.sp, color = namuTone(0xFF4A5A52))
         if (suggested) Text("홈페이지 기준으로 미리 골라 두었어요. 저장해야 반영돼요.",
             fontSize = 13.sp, color = NamuColors.muted)
         SPECIES_PURPOSES.chunked(3).forEach { purposes ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 purposes.forEach { purpose ->
                     val checked = purpose.label in selectedLabels
-                    val ink = if (checked) Color(0xFF1F573B) else NamuColors.text
+                    val ink = if (checked) namuTone(0xFF1F573B) else NamuColors.text
                     val icon = when (purpose.id) {
                         "fruit" -> Icons.Outlined.Spa
                         "hedge" -> Icons.Outlined.Fence
@@ -76,9 +77,9 @@ internal fun SpeciesPurposePicker(selectedLabels: List<String>, legacyValues: Li
                             toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
                         },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (checked) Color(0xFFEEF6F0) else Color.White,
+                        color = if (checked) namuTone(0xFFEEF6F0) else NamuColors.surface,
                         border = BorderStroke(if (checked) 2.dp else 1.dp,
-                            if (checked) NamuColors.primary else Color(0xFFC9D4CE))) {
+                            if (checked) NamuColors.primary else namuTone(0xFFC9D4CE))) {
                         Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -95,7 +96,7 @@ internal fun SpeciesPurposePicker(selectedLabels: List<String>, legacyValues: Li
             InputChip(selected = false, onClick = { onRemoveLegacy(index) },
                 label = { Text("기존 값: $value", fontSize = 13.sp) },
                 trailingIcon = { Icon(Icons.Outlined.Close, "기존 값 $value 지우기", Modifier.size(18.dp)) },
-                colors = InputChipDefaults.inputChipColors(containerColor = Color(0xFFF1F4F2),
+                colors = InputChipDefaults.inputChipColors(containerColor = namuTone(0xFFF1F4F2),
                     labelColor = NamuColors.muted))
         }
         if (error != null) Text(error, fontSize = 13.sp, color = NamuColors.danger)
