@@ -95,6 +95,22 @@ class InitialQuoteConnectionTest {
         assertThrows(IllegalStateException::class.java) { runBlocking { connection.refresh() } }
         assertEquals(local(), connection.localRequests().single())
     }
+    @Test fun unansweredDeletedQuoteWaitsAloneWhileOtherQuotesArrive() = runBlocking {
+        val kept = local()
+        db.inbox().insertRequests(listOf(kept))
+        server.rows = listOf(server.row(1), server.row(2))
+        server.deletedIds = setOf(kept.requestId)
+        var unanswered = true
+        connection.onServerDeleted = { ids -> if (unanswered) ids else emptySet() }
+        assertEquals(2, connection.refresh())
+        assertEquals(setOf(kept.requestId), connection.heldDeletes())
+        assertEquals(3, connection.localRequests().size)
+        unanswered = false
+        connection.refresh()
+        assertTrue(connection.heldDeletes().isEmpty())
+        assertFalse(connection.localRequests().any { it.requestId == kept.requestId })
+        assertEquals(2, connection.localRequests().size)
+    }
     @Test fun existingReadTimeSurvivesSnapshot() = runBlocking {
         db.inbox().insertRequests(listOf(local(1)))
         server.rows = listOf(server.row(1))
@@ -151,6 +167,7 @@ class InitialQuoteConnectionTest {
         var invalidConfirmation = false
         var invalidDelete = false
         var offline = false
+        var deletedIds = emptySet<String>()
         val actions = mutableListOf<String>()
         private val createdAt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
@@ -174,7 +191,9 @@ class InitialQuoteConnectionTest {
                 "status" to "견적확정")).asJsonObject
             if (action == "quote_request_states") return Gson().toJsonTree(mapOf("ok" to true,
                 "quoteSyncVersion" to 2, "schemaEpoch" to 1,
-                "states" to (fields["requestIds"] as List<*>).map { mapOf("requestId" to it, "state" to "unknown", "sequence" to 0) })).asJsonObject
+                "states" to (fields["requestIds"] as List<*>).map { id ->
+                    if (id as String in deletedIds) mapOf("requestId" to id, "state" to "admin_deleted", "sequence" to 3)
+                    else mapOf("requestId" to id, "state" to "unknown", "sequence" to 0) })).asJsonObject
             check(action == "snapshot_requests")
             val after = (fields["afterSequence"] as Number).toLong()
             if (after == 0L) firstPageReads++

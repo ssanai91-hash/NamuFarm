@@ -275,7 +275,11 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
             onConfirmSent = { draft, method -> handleAction(draft, QuoteDelivery.COMPLETE, method) },
             // '아직 안 보냈어요': release a shared reservation so PC/other phones can send.
             onNotSent = { scope.launch {
-                try { withContext(Dispatchers.IO) { workflow.cancelShared(request.requestId) } }
+                try {
+                    withContext(Dispatchers.IO) { workflow.cancelShared(request.requestId) }
+                    message = null
+                    viewModel.checkForChanges() // Settles a quote that was already deleted on another device.
+                }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { message = NamuMessage(e.message ?: "발송 예약을 풀지 못했습니다. 다시 눌러주세요.", true) }
                 finally {

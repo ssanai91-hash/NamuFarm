@@ -45,8 +45,11 @@ class InitialQuoteConnection(
             throw SharedQuoteException(e.code)
         }
     }
-    /** Called after a complete snapshot with seller-deleted request IDs (drop local confirmed records). */
-    @Volatile var onServerDeleted: (Set<String>) -> Unit = {}
+    /**
+     * Called with seller-deleted request IDs (drop local confirmed records). Returns the IDs whose unfinished
+     * work must stay on this phone; only those wait, every other quote keeps syncing.
+     */
+    @Volatile var onServerDeleted: (Set<String>) -> Set<String> = { emptySet() }
     fun localRequests() = dao.requests()
     fun deferredCount() = dao.deferredCount()
     fun observeCache() = combine(dao.observeRequests(), dao.observeDeferredCount()) { requests, deferred ->
@@ -81,12 +84,19 @@ class InitialQuoteConnection(
         }
         put("checkpoint", state.toString())
     }
-    private fun replayDeletes() {
-        val pending = syncPrefs.getStringSet(prefix + "deleted", emptySet()).orEmpty().toSet()
-        if (pending.isNotEmpty()) {
-            onServerDeleted(pending) // Must throw on a partial/failed local write.
-            check(syncPrefs.edit().remove(prefix + "deleted").commit())
-        }
+    /** Server-deleted quotes still waiting for this phone's own answer. Durable until they are settled. */
+    fun heldDeletes(): Set<String> = syncPrefs.getStringSet(prefix + "deleted", emptySet()).orEmpty().toSet()
+    private fun replayDeletes(): Set<String> {
+        val pending = heldDeletes()
+        if (pending.isEmpty()) return emptySet()
+        val held = onServerDeleted(pending).intersect(pending) // Must throw on a partial/failed local write.
+        val settled = pending - held
+        if (settled.isEmpty()) return held
+        settled.forEach { dao.deleteRequest(it); dao.deleteDeferred(it) }
+        val edit = syncPrefs.edit()
+        if (held.isEmpty()) edit.remove(prefix + "deleted") else edit.putStringSet(prefix + "deleted", held)
+        check(edit.commit()) { "견적 삭제 기록을 저장하지 못했습니다." }
+        return held
     }
     private suspend fun checkedStates(extra: Set<String>, stage: QuoteReceiveCache): MutableSet<String> {
         val ids = knownRequestIds() + extra
@@ -205,17 +215,20 @@ class InitialQuoteConnection(
                     remote.filterNotNull().filter { it.deleted == true }.forEach { deleted += checkNotNull(it.requestId) }
                     cursor = checkNotNull(remote.last()?.sequence)
                 }
-                if (deleted.isNotEmpty()) {
-                    check(syncPrefs.edit().putStringSet(prefix + "deleted", deleted).commit())
-                    replayDeletes() // Deletion evidence is durable before any cache/cursor change.
-                }
+                deleted += heldDeletes()
+                if (deleted.isNotEmpty()) check(syncPrefs.edit().putStringSet(prefix + "deleted", deleted).commit())
+                // Deletion evidence is durable before any cache/cursor change. A held quote keeps its evidence
+                // and cached row, but must not stop other customers' quotes from arriving.
+                val held = replayDeletes()
+                fun drop(id: String) { if (id !in held) { dao.deleteRequest(id); dao.deleteDeferred(id) } }
                 var inserted = 0
                 database.withTransaction {
                     if (full) {
                         var after = ""
                         while (true) {
                             val keys = dao.receiveKeys(after); if (keys.isEmpty()) break
-                            keys.filter { !stage.contains(it.requestId) || it.requestId in deleted }.forEach { dao.deleteRequest(it.requestId) }
+                            keys.filter { it.requestId !in held && (!stage.contains(it.requestId) || it.requestId in deleted) }
+                                .forEach { dao.deleteRequest(it.requestId) }
                             after = keys.last().requestId
                         }
                         dao.clearDeferred()
@@ -224,9 +237,9 @@ class InitialQuoteConnection(
                     while (true) {
                         val remote = stage.page(cursor); if (remote.isEmpty()) break
                         val page = checkedPage(WebQuoteEnvelope(ok = true, requests = remote, hasMore = false), cursor)
-                        page.expiredIds.forEach { dao.deleteRequest(it); dao.deleteDeferred(it) }
+                        page.expiredIds.forEach(::drop)
                         val overdue = remote.filterNotNull().filter { (it.expiresAt ?: 0L) <= System.currentTimeMillis() }.mapNotNull { it.requestId }.toSet()
-                        overdue.forEach { dao.deleteRequest(it); dao.deleteDeferred(it) }
+                        overdue.forEach(::drop)
                         val fresh = page.rows.filter { it.requestId !in deleted && it.requestId !in closed && it.requestId !in overdue }.mapNotNull { row ->
                             val old = dao.request(row.requestId)
                             if (!full && old != null && old.sequence >= row.sequence) null else row.copy(readAt = old?.readAt)
@@ -236,7 +249,7 @@ class InitialQuoteConnection(
                         dao.insertRequests(fresh); dao.insertDeferred(page.deferred.filter { it.requestId !in deleted && it.requestId !in closed && it.requestId !in overdue })
                         inserted += fresh.size; cursor = page.cursor
                     }
-                    (deleted + closed).forEach { dao.deleteRequest(it); dao.deleteDeferred(it) }
+                    (deleted + closed).forEach(::drop)
                 }
                 saveCheckpoint(stage.meta.get("watermark").asLong, full)
                 if (full) check(syncPrefs.edit().remove(prefix + "rebase").commit())
@@ -273,7 +286,8 @@ class InitialQuoteConnection(
         }
     }
     suspend fun latestRequest(id: String): WebQuoteRequestEntity? = mutex.withLock {
-        receive(fullSyncDue()); dao.request(id)
+        receive(fullSyncDue())
+        if (id in heldDeletes()) null else dao.request(id) // Deleted on the server: never edit or send it again.
     }
     suspend fun quoteAction(action: String, fields: Map<String, Any>): WebQuoteEnvelope {
         require(action in setOf("send_quote_sms", "quote_sms_status", "send_quote_email"))

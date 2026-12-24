@@ -16,8 +16,8 @@ android {
         applicationId = "com.example.namufarm.original"
         minSdk = 24
         targetSdk = 36
-        versionCode = 49
-        versionName = "1.1.46"
+        versionCode = 50
+        versionName = "1.1.47"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

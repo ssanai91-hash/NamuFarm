@@ -32,7 +32,7 @@ class InitialQuoteViewModel(
     init {
         // A quote the seller deleted on another phone/PC also leaves this phone's confirmed list.
         connection.knownRequestIds = { store.records().map { it.request.requestId }.filter { com.example.namufarm.data.remote.WebQuoteValidator.validId(it) }.toSet() }
-        connection.onServerDeleted = { ids -> ids.forEach { store.serverDeleted(it) } }
+        connection.onServerDeleted = { ids -> ids.filterNot(store::serverDeleted).toSet() }
         connection.onReceiveProgress = { text -> mutable.update { it.copy(message = NamuMessage(text)) } }
         viewModelScope.launch(Dispatchers.IO) {
             var firstCache = true
@@ -56,13 +56,23 @@ class InitialQuoteViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 connection.refresh()
-                mutable.update { it.copy(message = NamuMessage("견적 목록을 동기화했습니다."), lastSyncAt = System.currentTimeMillis()) }
+                val notice = heldDeleteNotice()
+                mutable.update { it.copy(message = NamuMessage(listOfNotNull("견적 목록을 동기화했습니다.", notice).joinToString("\n"),
+                    notice != null), lastSyncAt = System.currentTimeMillis()) }
             } catch (e: CancellationException) { throw e }
             catch (e: QuoteReceivePending) { mutable.update { it.copy(message = NamuMessage(e.message.orEmpty())) } }
             catch (e: Exception) {
                 mutable.update { it.copy(message = NamuMessage(e.message ?: "기존 자료를 유지합니다. 다시 가져와주세요.", true)) }
             } finally { mutable.update { it.copy(busy = false) } }
         }
+    }
+    /** Deleted on another device, but this phone has not answered whether it was sent. Other quotes are unaffected. */
+    private fun heldDeleteNotice(): String? {
+        val ids = connection.heldDeletes()
+        if (ids.isEmpty()) return null
+        val name = store.records().firstOrNull { it.request.requestId in ids }?.request?.customerName.orEmpty().ifBlank { "이름 없음" }
+        return "$name" + (if (ids.size > 1) " 외 ${ids.size - 1}건" else "") + " 견적은 다른 기기에서 삭제됐지만 이 휴대폰에 확인할 일이 남아 있어요. " +
+            "견적을 열어 확인해주세요. 보내지 않았다면 ‘아직 안 보냈어요’를 누르면 정리됩니다."
     }
     fun read(id: String) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -101,7 +111,9 @@ class InitialQuoteViewModel(
                 }
                 // Already gone on the server (deleted elsewhere or expired): only this phone's record remains.
                 connection.close(id, admin = true)
-                store.serverDeleted(id)
+                check(store.serverDeleted(id)) {
+                    "서버에서는 삭제했지만 이 휴대폰에 끝나지 않은 확인이 있어 기록을 보관했습니다. 견적을 열어 확인해주세요."
+                }
                 mutable.update { it.copy(editingRequest = null, deleteFeedback = InitialDeleteFeedback("success", id)) }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -115,8 +127,10 @@ class InitialQuoteViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val count = connection.syncIfChanged() ?: return@launch
+                val notice = heldDeleteNotice()
+                val text = listOfNotNull(if (count > 0) "바뀐 견적 ${count}건을 받았습니다." else null, notice).joinToString("\n")
                 mutable.update { it.copy(lastSyncAt = System.currentTimeMillis(),
-                    message = if (count > 0) NamuMessage("바뀐 견적 ${count}건을 받았습니다.") else it.message) }
+                    message = if (text.isNotEmpty()) NamuMessage(text, notice != null) else it.message) }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { } // The sync button shows errors; a failed check keeps local data.
         }

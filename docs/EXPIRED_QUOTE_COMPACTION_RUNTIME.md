@@ -45,7 +45,7 @@ ScriptLock 아래 종료 행을 색인에 먼저 저장·재조회해 VERIFIED�
 
 모든 페이지는 quoteSyncVersion=2, schemaEpoch=1, scope=active/changes, requiresSnapshot, snapshotId, total, watermark, minAvailableSequence를 포함한다. 페이지는 최대 100건이며 UUID/순번 중복·형식·날짜·토큰·총건수를 확인한다. total은 선택한 범위의 건수다. 90일 이전 종료 표식이 필요한 커서는 requiresSnapshot으로 전체 재수신한다. 90일은 고객 원문 보관 30일을 연장하지 않는다. 종료 색인의 식별/멱등 근거는 삭제하지 않는다.
 
-`quote_request_states`는 requestIds 최대 50개를 인증 조회한다. 응답은 UUID/state/sequence만 포함하며 active/expired/admin_deleted/unknown을 구분한다. 로컬 확정/발송/작성 중/대기 기록의 웹 UUID와 요청 캐시를 확인한다. 단순 누락·unknown·자연 만료는 로컬 확정·초안·발송 증거를 지우지 않는다. 관리자 삭제는 근거와 원본을 먼저 보관하며 미완료 작업과 충돌하면 현재 자료·작업·삭제 journal을 유지하고 성공/커서 갱신을 보류한다. 자동 재발송하지 않는다.
+`quote_request_states`는 requestIds 최대 50개를 인증 조회한다. 응답은 UUID/state/sequence만 포함하며 active/expired/admin_deleted/unknown을 구분한다. 로컬 확정/발송/작성 중/대기 기록의 웹 UUID와 요청 캐시를 확인한다. 단순 누락·unknown·자연 만료는 로컬 확정·초안·발송 증거를 지우지 않는다. 관리자 삭제는 근거와 원본을 먼저 보관하며 미완료 작업과 충돌하면 현재 자료·작업·삭제 journal을 유지하고 성공/커서 갱신을 보류한다. 자동 재발송하지 않는다. **Android 1.1.47(2026-12-24)부터는 충돌한 견적만 삭제 journal에 남겨 보류하며, 다른 견적의 수신과 커서는 계속 진행한다.** 보류 견적은 동기화마다 다시 확인하고 작업이 끝나면 정리한다. 나피는 기존대로 전체 완료를 보류한다.
 
 v1 응답은 색인에서 최소 종료 표식을 재구성해 기존 의미를 유지한다. 구 앱/PC의 누적 상한을 없애 주지는 않으므로 갱신이 필요하다.
 

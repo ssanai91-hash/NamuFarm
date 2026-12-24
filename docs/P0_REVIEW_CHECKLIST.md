@@ -39,7 +39,7 @@
 - [ ] **EXP-2 실제 행 정리:** 소유자 계획/백업/활성화와 기본 OFF가 유지되는가? 현재 UUID·행을 재확인하며 소량 처리하고 A:R 밖 값·수식·메모·보호/복잡한 구조를 건너뛰는가? 공개 접수나 기존 트리거에 물리 정리를 몰래 추가하지 않는가?
 - [ ] **EXP-3 누적 상한:** v2 전체 수신 total이 유효 견적 범위인가? 누적 Android 10000건/PC 100페이지를 영구 완료 상한으로 사용하지 않는가? 시간/페이지 예산에 도달하면 완료로 위장하지 않고 이어받는가? 오래된 커서는 requiresSnapshot으로 전환하는가? 구 v1 의미도 유지되는가?
 - [ ] **EXP-4 삭제 의미:** 자연 만료/unknown/목록 부재와 명시 관리자 삭제를 구분하는가? 오래된 로컬 웹 UUID도 상태를 조회하는가? 자연 만료만으로 확정 이력·초안·발송 근거·미전송 작업을 삭제/숨기지 않는가? 만료 후 관리자 삭제도 새 순번으로 전파하는가?
-- [ ] **EXP-5 중단/충돌:** 종료 색인 VERIFIED만 남은 경우, 수신/삭제 반영 중 종료, 빈 캐시, 임시 파일 유실·복원을 안전하게 다루는가? 명시 삭제와 미완료 작업 충돌 시 원본/삭제 journal을 보존하고 커서 완료를 보류하는가? 판매·재무·주문 연결·문의 자료를 정리하지 않는가?
+- [ ] **EXP-5 중단/충돌:** 종료 색인 VERIFIED만 남은 경우, 수신/삭제 반영 중 종료, 빈 캐시, 임시 파일 유실·복원을 안전하게 다루는가? 명시 삭제와 미완료 작업 충돌 시 원본/삭제 journal을 보존하는가? Android 1.1.47부터는 충돌한 견적만 보류하고 다른 견적의 수신·커서는 계속 진행하는가? (나피는 기존대로 커서 완료를 보류) 판매·재무·주문 연결·문의 자료를 정리하지 않는가?
 
 시작점: `server/quote-requests/QuoteCompaction.gs`, `TwoTabQuotes.gs`, `SecureCommerce.gs:snapshotRequests_/listEncryptedRequests_/closeRequest_`; Android `quotemode/InitialQuoteConnection.kt`, `QuoteReceiveCache.kt`, `quotation/QuoteWorkflow.kt:AndroidQuoteWorkflowStore`; PC `desktop/namufarm_desktop/quote_receive.py`, `quote_versions.py:_merge_server_quotes`, `store.py:replace_requests/merge_requests`, `server_first.py`. 자세한 적용/제약은 [정리 운영 절차](EXPIRED_QUOTE_COMPACTION_RUNTIME.md), 열 정의는 [장부 스키마](QUOTE_ORDER_SHEET_SCHEMA.md)다.
 
