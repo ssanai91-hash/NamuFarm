@@ -4160,10 +4160,10 @@ class ShippingExportDialog(QDialog):
 
 
 class SellerWindow(MainWindow):
-    PAGE_REQUESTS, PAGE_QUOTES, PAGE_SALES, PAGE_SHIPPING, PAGE_REPORTS, PAGE_FARMS, PAGE_SPECIES, PAGE_INQUIRIES, PAGE_SETTINGS = range(9)
+    PAGE_REQUESTS, PAGE_QUOTES, PAGE_SALES, PAGE_SHIPPING, PAGE_REPORTS, PAGE_FARMS, PAGE_SPECIES, PAGE_INQUIRIES, PAGE_SETTINGS, PAGE_HOME = range(10)
     PAGES = (("견적요청", "INBOX"), ("견적 작업대", "QUOTATIONS"),
              ("판매관리", "ORDERS"), ("배송 · 송장", "FULFILLMENT"), ("매출", "REPORTS"),
-             ("농원관리", "FARMS"), ("묘목관리", "SPECIES"), ("고객문의", "INQUIRIES"), ("연결 · 설정", "SETTINGS"))
+             ("농원관리", "FARMS"), ("묘목관리", "SPECIES"), ("고객문의", "INQUIRIES"), ("연결 · 설정", "SETTINGS"), ("업무현황", "HOME"))
 
     def __init__(self, vault_path=None):
         self.workspace_ready = False
@@ -4218,7 +4218,13 @@ class SellerWindow(MainWindow):
         brand_layout.addLayout(brand_words)
         side.addWidget(self.brand_panel)
         self.nav, self.nav_badges = [], {}
-        for index, (title, _) in enumerate(self.PAGES):
+        self.home_nav = NavigationButton("업무현황")
+        self.home_nav.setCheckable(True)
+        self.home_nav.setMinimumHeight(52)
+        set_button_icon(self.home_nav, "reports", "#89C79B", 22)
+        self.home_nav.clicked.connect(lambda: self.navigate(self.PAGE_HOME))
+        side.addWidget(self.home_nav)
+        for index, (title, _) in enumerate(self.PAGES[:-1]):
             if index in (self.PAGE_REQUESTS, self.PAGE_REPORTS):
                 if index == self.PAGE_REPORTS:
                     side.addSpacing(10)
@@ -4386,6 +4392,7 @@ class SellerWindow(MainWindow):
         self.inquiries_page = InquiryPage(self)
         self.stack.addWidget(self.inquiries_page)
         self.stack.addWidget(old_pages[3])
+        self.stack.addWidget(self.build_dashboard())
         for index in range(self.stack.count()):
             self.stack.widget(index).setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         content_layout.addWidget(self.stack, 1)
@@ -4440,7 +4447,7 @@ class SellerWindow(MainWindow):
             self.tray_icon.show()
 
         self.workspace_ready = True
-        self.navigate(self.PAGE_REQUESTS)
+        self.navigate(self.PAGE_HOME)
         QShortcut(QKeySequence("F5"), self, activated=self.manual_sync)
         for widget, action in ((self.request_table, self.quote_request),
                                (self.draft_table, self.open_draft),
@@ -4772,6 +4779,9 @@ class SellerWindow(MainWindow):
         self.page_count_number.setText(("신규 " if index == self.PAGE_REQUESTS else "처리할 주문 " if index == self.PAGE_SALES else "") + f"{count:,}")
         self.page_count_number.setToolTip(f"현재 화면 {count:,}건")
         self.page_count_unit.setText("건")
+        if index == self.PAGE_HOME:
+            self.page_count_number.hide()
+            self.page_count_unit.hide()
         self.page_header.setAccessibleName(f"{self.PAGES[index][0]} {count:,}건")
 
     def refresh_requests(self):
@@ -4959,7 +4969,7 @@ class SellerWindow(MainWindow):
         self.sale_search.textChanged.connect(lambda: self.refresh_filtered_list("sale"))
         self.state_filter = QComboBox()
         self.state_filter.setParent(page)
-        self.state_filter.addItems(["전체 상태", "입금확인", "배송준비", "송장등록", "배송완료"])
+        self.state_filter.addItems(["전체 상태", "입금확인", "배송준비", "송장등록", "배송완료", "배송 대기", "입금·완료"])
         self.state_filter.setCurrentText("입금확인")
         self.state_filter.currentIndexChanged.connect(lambda: self.refresh_filtered_list("sale"))
         self.sale_period = ListPeriodFilter("all")
@@ -4988,10 +4998,11 @@ class SellerWindow(MainWindow):
         self.sale_search.setMaximumWidth(340)
         tabs, self.sales_filters = self.filter_buttons(
             (("입금확인", "입금확인"), ("배송준비", "배송준비"), ("송장등록", "송장등록"),
-             ("배송완료", "배송완료"), ("전체", "전체 상태")), self.set_sales_filter)
+             ("배송완료", "배송완료"), ("배송 대기", "배송 대기"),
+             ("입금·완료", "입금·완료"), ("전체", "전체 상태")), self.set_sales_filter)
         for value, tab in self.sales_filters.items():
             tab.setObjectName("stageTab")
-            tab.setProperty("stage", SALES_STAGES[value]["key"])
+            tab.setProperty("stage", SALES_STAGES.get(value, SALES_STAGES["입금확인"])["key"])
         layout.insertLayout(0, tabs)
         # A안: 판매관리는 초록 계열. 카드는 판매관리 안의 단계만(입금확인 → 배송완료).
         page.setProperty("category", "sales")
@@ -5174,6 +5185,8 @@ class SellerWindow(MainWindow):
 
     def navigate(self, index):
         self.stack.setCurrentIndex(index)
+        if index == self.PAGE_HOME:
+            self.refresh_dashboard()
         if index == self.PAGE_INQUIRIES:
             self.inquiries_page.refresh_local()
         if index in (self.PAGE_FARMS, self.PAGE_SPECIES):
@@ -5192,8 +5205,144 @@ class SellerWindow(MainWindow):
             self.sale_register_button.setVisible(index == self.PAGE_SALES)
         for i, widget in enumerate(self.nav):
             widget.setChecked(i == index)
+        self.home_nav.setChecked(index == self.PAGE_HOME)
         if index == self.PAGE_REQUESTS and self.workspace_ready:
             self.mark_requests_seen()
+
+    def build_dashboard(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(30, 26, 30, 26)
+        layout.setSpacing(20)
+        header = QHBoxLayout()
+        brand = label("NAMUFARM")
+        brand.setStyleSheet("color:#89C79B;font-size:34px;font-weight:700;")
+        header.addWidget(brand)
+        header.addStretch()
+        header.addWidget(label("오늘의 업무", "sectionTitle"))
+        layout.addLayout(header)
+        self.dashboard_values = {}
+        cards = QHBoxLayout()
+        cards.setSpacing(14)
+        for key, title, color in (("requests", "신규 견적", "#81B6FF"), ("quotes", "입금 대기", "#F3C377"),
+                                  ("shipping", "배송 대기", "#F49797"), ("inquiries", "고객 문의", "#89C79B")):
+            tile = QPushButton()
+            tile.setStyleSheet("QPushButton{background:#24282D;border:1px solid #39414A;border-radius:14px;}"
+                               "QPushButton:hover{background:#30363D;border-color:#89C79B;}"
+                               "QPushButton:focus{border-color:#89C79B;}")
+            tile.setMinimumHeight(178)
+            tile.setAccessibleName(title)
+            tile.clicked.connect(lambda checked=False, k=key: self.open_dashboard_item(k))
+            box = QVBoxLayout(tile)
+            box.setContentsMargins(20, 19, 20, 19)
+            caption = label(title)
+            caption.setStyleSheet("color:#C4CDD0;font-size:21px;")
+            value = label("—")
+            value.setStyleSheet(f"color:{color};font-size:42px;font-weight:700;")
+            for item in (caption, value):
+                item.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                box.addWidget(item)
+            box.addStretch()
+            self.dashboard_values[key] = value
+            cards.addWidget(tile, 1)
+        layout.addLayout(cards)
+        for key, title in (("today", "오늘 입금액"), ("month", "이번 달 판매액")):
+            row = QPushButton()
+            row.setStyleSheet("QPushButton{background:#1C2023;border:1px solid #39414A;border-radius:12px;}"
+                              "QPushButton:hover{background:#30363D;border-color:#89C79B;}")
+            row.setMinimumHeight(84)
+            row.setAccessibleName(title)
+            row.clicked.connect(lambda checked=False, k=key: self.open_dashboard_item(k))
+            inner = QHBoxLayout(row)
+            inner.setContentsMargins(22, 10, 22, 10)
+            name, value = label(title), label("—")
+            name.setStyleSheet("color:#C4CDD0;font-size:20px;")
+            value.setStyleSheet("color:#F2F4F3;font-size:29px;font-weight:700;")
+            for item in (name, value):
+                item.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            inner.addWidget(name)
+            inner.addStretch()
+            inner.addWidget(value)
+            self.dashboard_values[key] = value
+            layout.addWidget(row)
+        self.dashboard_sync = label("로컬 자료 확인 전", wrap=True)
+        self.dashboard_sync.setStyleSheet("color:#ABB5BD;font-size:16px;")
+        layout.addWidget(self.dashboard_sync)
+        layout.addStretch()
+        return page
+
+    @staticmethod
+    def dashboard_sale_matches(row, wanted):
+        stage = order_stage(row)
+        if wanted == "배송 대기":
+            return stage in ("입금확인", "배송준비", "송장등록")
+        if wanted == "입금·완료":
+            return stage in ("입금확인", "배송준비", "송장등록", "배송완료")
+        return wanted == "전체 상태" or stage == wanted
+
+    def refresh_dashboard(self):
+        if not hasattr(self, "dashboard_values") or not hasattr(self, "stack") or self.stack.currentIndex() != self.PAGE_HOME:
+            return
+        available = bool(self.manager or getattr(self, "demo_mode", False))
+        values = {key: "—" for key in self.dashboard_values}
+        if available:
+            values["requests"] = f'{sum(r.get("status", "신규") == "신규" for r in self.data.get("requests", [])):,} 건'
+            values["quotes"] = f'{sum(not r.get("paymentRegistered") for r in self.data.get("confirmedQuotes", [])):,} 건'
+            sales = self.data.get("sales", [])
+            values["shipping"] = f'{sum(self.dashboard_sale_matches(r, "배송 대기") for r in sales):,} 건'
+            now = datetime.now(SEOUL).date()
+            today, month, incomplete = 0, 0, False
+            for row in sales:
+                if not self.dashboard_sale_matches(row, "입금·완료"):
+                    continue
+                meta = row["metadata"]
+                day = first_date(meta.get("paidAt"), meta.get("purchasedAt"), meta.get("orderDate"))
+                if day is None:
+                    incomplete = True
+                    continue
+                amount = meta["totalPrice"] + meta.get("taxAmount", 0)
+                if day == now:
+                    today += amount
+                if now.replace(day=1) <= day <= now:
+                    month += amount
+            if not incomplete:
+                values["today"], values["month"] = money(today), money(month)
+            if not getattr(self, "demo_mode", False) and self.manager:
+                try:
+                    rows = self.inquiries_page.service().store.rows()
+                    values["inquiries"] = f'{sum(r.get("status") == "open" and not r.get("expired") for r in rows):,} 건'
+                except Exception:
+                    pass  # Unavailable is not an empty inbox.
+        for key, value in values.items():
+            self.dashboard_values[key].setText(value)
+        if getattr(self, "demo_mode", False):
+            status = "예시 자료 · 실제 서버 미연결"
+        elif not available:
+            status = "PC 자료를 열어주세요."
+        elif self.task is not None:
+            status = "동기화·작업 진행 중 · 현재 로컬 자료 기준"
+        elif self._last_storage_transfer_error or self.data.get("copyError"):
+            status = "자료 확인 필요 · 현재 로컬 자료 기준"
+        else:
+            status = "로컬 자료 기준 · 최근 서버 반영: " + self.last_sync_label.text()
+        self.dashboard_sync.setText(status)
+
+    def open_dashboard_item(self, key):
+        if key == "requests":
+            self.request_search.clear()
+            self.navigate(self.PAGE_REQUESTS)
+        elif key == "quotes":
+            self.show_pending_quotes()
+            self.navigate(self.PAGE_QUOTES)
+        elif key == "inquiries":
+            self.inquiries_page.search.clear()
+            self.inquiries_page.filter.setCurrentIndex(0)
+            self.navigate(self.PAGE_INQUIRIES)
+        else:
+            self.sale_search.clear()
+            self.state_filter.setCurrentText("배송 대기" if key == "shipping" else "입금·완료")
+            self.sale_period.set_key({"shipping": "all", "today": "today", "month": "month"}[key])
+            self.navigate(self.PAGE_SALES)
 
     def request_sequence_max(self):
         return max(
@@ -5406,6 +5555,7 @@ class SellerWindow(MainWindow):
             (self._last_storage_transfer_error or self.data.get("copyError", "")))
         large = bool(QApplication.instance().property("namufarmLargeFont"))
         self.storage_status.setStyleSheet(f"color:{color};font-size:{16 if large else 14}px;padding:0 8px;")
+        self.refresh_dashboard()
 
     def update_controls(self):
         super().update_controls()
@@ -5579,11 +5729,11 @@ class SellerWindow(MainWindow):
         phone_query = query.replace("-", "").replace(" ", "")
         wanted = self.state_filter.currentText()
         for value, widget in self.sales_filters.items():
-            count = sum(value == "전체 상태" or order_stage(row) == value
+            count = sum(self.dashboard_sale_matches(row, value)
                         for row in self.data.get("sales", []))
             widget.setText(f"{'전체' if value == '전체 상태' else value} {count:,}")
             widget.setChecked(value == wanted)
-            if hasattr(self, "sale_cards") and value != "전체 상태":
+            if hasattr(self, "sale_cards") and value in ("입금확인", "배송준비", "송장등록", "배송완료"):
                 self.sale_cards.set(value, count)
 
         status_priority = {"입금확인": 0, "배송완료": 1, "구매취소": 2}
@@ -5592,7 +5742,7 @@ class SellerWindow(MainWindow):
             meta = row["metadata"]
             order = row["private"]["order"]
             display_status = order_stage(row)
-            if wanted != "전체 상태" and display_status != wanted:
+            if not self.dashboard_sale_matches(row, wanted):
                 continue
             if not self.sale_period.matches(first_date(meta.get("paidAt"), meta.get("purchasedAt"), meta.get("orderDate"))):
                 continue
