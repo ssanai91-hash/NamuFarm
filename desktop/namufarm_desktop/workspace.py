@@ -4523,7 +4523,7 @@ class SellerWindow(MainWindow):
         self.page_header_layout.setSpacing(10)
         header_height = 52 if large else 48
         self.page_header.setMinimumHeight(header_height + 16)
-        for widget in (self.sync_button, self.full_sync_button, *self.page_action_widgets.values()):
+        for widget in (self.sync_button, self.full_sync_button, self.sale_register_button, *self.page_action_widgets.values()):
             widget.setFixedHeight(header_height)
         self.request_count_pill.setFixedHeight(header_height)
         self.request_search.setFixedHeight(header_height)
@@ -4836,6 +4836,13 @@ class SellerWindow(MainWindow):
             widget.blockSignals(False)
         period.reset()
 
+    def open_order_quote_picker(self):
+        if not self.manager or self.task or getattr(self, "demo_mode", False):
+            return
+        self.show_pending_quotes()
+        self.navigate(self.PAGE_QUOTES)
+        self.draft_search.setFocus()
+
     def show_pending_quotes(self):
         self.draft_search.clear()
         self.draft_state.setCurrentText("입금대기")
@@ -4994,6 +5001,14 @@ class SellerWindow(MainWindow):
             colors = SALES_STAGES[stage]
             self.sale_cards.add(stage, stage, colors["solid"], colors["on"], caption)
         layout.insertWidget(0, self.sale_cards)
+        self.sale_register_button = button("주문 등록 ▾", primary=True)
+        register_menu = QMenu(self.sale_register_button)
+        register_menu.addAction("기존 견적에서 입금확인", self.open_order_quote_picker)
+        register_menu.addAction("신규 주문용 견적 작성", self.new_manual_quote)
+        self.sale_register_button.setMenu(register_menu)
+        self.sale_register_button.setToolTip("기존 견적 검색 또는 직접 견적 작성 · 입금확인으로 판매등록")
+        self.header_actions.addWidget(self.sale_register_button)
+        self.sale_register_button.hide()
         self.sales_data_button = button("자료 관리 ▾")
         self.sales_data_menu = QMenu(self)
         self.sales_data_actions = []
@@ -5170,6 +5185,7 @@ class SellerWindow(MainWindow):
             self.manual_quote_button.setVisible(index == self.PAGE_REQUESTS)
         if hasattr(self, "sales_data_button"):
             self.sales_data_button.setVisible(index == self.PAGE_SALES)
+            self.sale_register_button.setVisible(index == self.PAGE_SALES)
         for i, widget in enumerate(self.nav):
             widget.setChecked(i == index)
         if index == self.PAGE_REQUESTS and self.workspace_ready:
@@ -5395,6 +5411,7 @@ class SellerWindow(MainWindow):
         self.inquiries_page.refresh_local()
         self.inquiries_page.update_controls()
         self.manual_quote_button.setEnabled(ready)
+        self.sale_register_button.setEnabled(ready and not getattr(self, "demo_mode", False))
         self.request_quote_button.setEnabled(ready and self.request_table.currentRow() >= 0)
         self.refresh_request_detail()
         selected_draft = self.draft_table.currentRow()
@@ -5956,20 +5973,36 @@ class SellerWindow(MainWindow):
                          lambda view: self.manual_quote_saved(view, draft["id"]), progress_title="견적완료 처리 중")
         elif mode == "confirm":
             self.run_job("입금확인 내역을 저장하고 서버 반영 결과를 확인 중…", lambda: self.manager.confirm_draft(draft),
-                         self.quote_confirmed, progress_title="입금확인 처리 중")
+                         lambda view: self.quote_confirmed(view, draft["id"]), progress_title="입금확인 처리 중")
         elif mode == "finalize":
             self.run_job("견적확정 상태를 서버에 저장하고 결과를 확인 중…", lambda: self.manager.confirm_quote(draft),
-                         self.quote_finalized, progress_title="견적완료 처리 중")
+                         lambda view: self.quote_finalized(view, draft["id"]), progress_title="견적완료 처리 중")
 
-    def quote_confirmed(self, value):
+    def quote_confirmed(self, value, identifier=None):
         self.apply_view(value)
         self.message.setText(value.get("transferNotice") or "입금확인으로 판매 등록했습니다. 배송을 준비하세요.")
-        self.navigate(self.PAGE_SALES)
+        # Select only an order linked by the saved identity, never by matching name/amount.
+        matches = [row for row in self.data.get("sales", [])
+                   if identifier and (row["metadata"]["orderNumber"] == "PC_" + identifier or
+                                      row["private"]["order"].get("sourceDraftId") == identifier)]
+        if len(matches) == 1:
+            self.show_order(matches[0]["metadata"]["orderNumber"])
+        else:
+            self.sale_search.clear()
+            self.state_filter.setCurrentText("입금확인")
+            self.sale_period.set_key("all")
+            self.navigate(self.PAGE_SALES)
 
-    def quote_finalized(self, value):
+    def quote_finalized(self, value, identifier=None):
         self.apply_view(value)
         self.message.setText("서버의 견적확정 상태를 PC에 반영했습니다.")
+        self.show_pending_quotes()
         self.navigate(self.PAGE_QUOTES)
+        if identifier:
+            for index, draft in enumerate(self.draft_rows):
+                if draft["id"] == identifier:
+                    self.draft_table.selectRow(index)
+                    break
 
     def new_manual_quote(self, *args):
         self.edit_quote(draft=new_manual_draft())
@@ -5977,7 +6010,7 @@ class SellerWindow(MainWindow):
     def manual_quote_saved(self, value, identifier):
         self.apply_view(value)
         self.message.setText("직접 작성한 견적을 로컬 DB에 저장했습니다.")
-        self.draft_search.clear()
+        self.show_pending_quotes()
         self.navigate(self.PAGE_QUOTES)
         for index, draft in enumerate(self.draft_rows):
             if draft["id"] == identifier:
@@ -6089,7 +6122,7 @@ class SellerWindow(MainWindow):
             if was_active:
                 self.timer.start()
         if result == QDialog.DialogCode.Accepted and dialog.payment_view is not None:
-            self.quote_confirmed(dialog.payment_view)
+            self.quote_confirmed(dialog.payment_view, draft["id"])
         elif dialog.local_changed:
             try:
                 self.apply_view(self.manager.view())
@@ -6105,8 +6138,12 @@ class SellerWindow(MainWindow):
         self.sale_period.set_key("all")
         self.sale_search.setText(number)
         self.refresh_sales()
-        if self.sale_rows:
-            self.sale_table.selectRow(0)
+        index = next((i for i, row in enumerate(self.sale_rows)
+                      if row["metadata"]["orderNumber"] == number), None)
+        self.sale_table.clearSelection()
+        self.sale_table.setCurrentCell(-1, -1)
+        if index is not None:
+            self.sale_table.selectRow(index)
         self.navigate(self.PAGE_SALES)
 
     def edit_shipping_order(self):
