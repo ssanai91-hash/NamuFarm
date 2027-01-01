@@ -91,7 +91,7 @@ internal fun InitialConfirmedQuoteDialog(request: WebQuoteRequestEntity, draft: 
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = NamuColors.primary)) {
                     Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(21.dp))
-                    Spacer(Modifier.width(6.dp)); Text("PDF 생성", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(6.dp)); Text("공식견적서", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(onClick = {
                     if (onSms != null) onSms() else {

@@ -204,6 +204,13 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
             error = if (e is ArithmeticException) "견적 수량이나 금액이 너무 큽니다." else e.message
         }
     }
+    fun openFormalQuote() {
+        try {
+            val current = draft.copy(recipient = draft.recipient.copy(formalQuoteRequested = true))
+            current.validate(QuoteDelivery.COMPLETE)
+            draft = current; formalDraft = current; error = null
+        } catch (e: Exception) { error = e.message ?: "견적 내용을 확인해주세요." }
+    }
     val amount = runCatching {
         com.example.namufarm.domain.order.OrderAmounts.calculate(
             draft.rows.map { it.line() }, draft.prepaid, draft.shipping()
@@ -234,7 +241,7 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
                 }
             } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("① 문자·메일 앱에서 전달", Modifier.weight(1f), fontSize = 14.sp, color = NamuColors.muted)
+                Text("문자·메일 앱에서 전달", Modifier.weight(1f), fontSize = 14.sp, color = NamuColors.muted)
                 if (onSaveDraft != null) TextButton(onClick = {
                     val snapshot = draft
                     onSaveDraft(snapshot) { initial = snapshot; draftSaved = true }
@@ -249,23 +256,25 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
                 listOf("sms" to "문자", "email" to "메일").forEach { (channel, title) ->
                     OutlinedButton(onClick = { submit(if (channel == "sms") QuoteDelivery.SMS else QuoteDelivery.EMAIL) },
                         enabled = !saving && (channel == "sms" || draft.recipient.customerEmail.isNotBlank()),
-                        modifier = Modifier.weight(1f).heightIn(min = 60.dp), shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(8.dp), border = BorderStroke(1.5.dp, NamuColors.primary)) {
                         Icon(if (channel == "sms") Icons.Outlined.Sms else Icons.Outlined.Email, null, Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(title, fontSize = 15.sp)
-                            if (channel in openedChannels + formalOpenedChannels) Text("앱 열었음", fontSize = 15.sp, color = NamuColors.muted)
+                            val preferred = draft.recipient.replyChannel == channel || draft.recipient.replyChannel == "both"
+                            Text(if (preferred) "$title · 요청" else title, fontSize = 15.sp,
+                                fontWeight = if (preferred) FontWeight.Bold else FontWeight.Normal)
+                            if (channel in openedChannels + formalOpenedChannels) Text("앱 열었음", fontSize = 13.sp, color = NamuColors.muted)
                         }
                     }
                 }
             }
-            Text("② 실제 발송 후 마무리", fontSize = 14.sp, color = NamuColors.muted)
+            Text("실제 발송 후 견적완료", fontSize = 14.sp, color = NamuColors.muted)
             NamuPrimaryButton("견적완료", {
                 if (onConfirmSent != null || !verifyDelivery) confirmSent = true
                 else if (verifiedDelivery?.canComplete(draft) == true) submit(QuoteDelivery.COMPLETE)
                 else deliveryRequired = true
-            }, Modifier.fillMaxWidth().heightIn(min = 60.dp), !saving)
+            }, Modifier.fillMaxWidth().heightIn(min = 52.dp), !saving)
             }
     }) {
         Column(Modifier.verticalScroll(rememberScrollState()).testTag("quote_editor_body")
@@ -280,9 +289,12 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
                     Text(listOf(displayEditorPhone(draft.phone), request?.region.orEmpty(),
                         when (draft.recipient.replyChannel) { "email" -> "메일로 받기"; "both" -> "문자·메일로 받기"; else -> "문자로 받기" })
                         .filter { it.isNotBlank() }.joinToString(" · "), fontSize = 15.sp)
-                    if (confirmedEdit && draft.recipient.customerEmail.isNotBlank()) Text(draft.recipient.customerEmail, fontSize = 15.sp)
+                    if (!manualEntry && draft.recipient.customerEmail.isNotBlank()) Text(draft.recipient.customerEmail, fontSize = 15.sp)
                     // The receipt number is already the header subtitle; show only the request badge here.
                     if (draft.recipient.formalQuoteRequested) NamuStatusBadge("공식견적서 요청")
+                    if (!confirmedEdit && request?.formalQuoteRequested == true) {
+                        NamuSecondaryButton("공식견적서 생성", ::openFormalQuote, Modifier.fillMaxWidth(), !saving, Icons.Outlined.Description)
+                    }
                     Surface(color = NamuColors.background, shape = RoundedCornerShape(10.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("고객 요청사항", fontSize = 15.sp, color = NamuColors.muted)
@@ -401,13 +413,8 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
                 OutlinedTextField(draft.options.notes, { value -> draft = draft.copy(options = draft.options.copy(notes = value.take(500))) },
                     label = { Text("요청사항 · 판매자 입력") }, placeholder = { Text("공식견적서 중요사항에 넣을 내용") },
                     enabled = !saving, minLines = 2, modifier = Modifier.fillMaxWidth())
-                if (!confirmedEdit) NamuSecondaryButton("공식견적서 생성", {
-                    try {
-                        val current = draft.copy(recipient = draft.recipient.copy(formalQuoteRequested = true))
-                        current.validate(QuoteDelivery.COMPLETE)
-                        draft = current; formalDraft = current; error = null
-                    } catch (e: Exception) { error = e.message ?: "견적 내용을 확인해주세요." }
-                }, Modifier.fillMaxWidth(), !saving && request != null)
+                if (!confirmedEdit && request?.formalQuoteRequested != true) NamuSecondaryButton("공식견적서 생성", ::openFormalQuote,
+                    Modifier.fillMaxWidth(), !saving && request != null)
                 TextButton(onClick = { issueDetails = !issueDetails }, enabled = !saving) {
                     Text(if (issueDetails) "발행정보 접기" else "공급자 · 계좌 · 발행정보")
                 }
