@@ -3317,3 +3317,22 @@ button,[data-slot=button],.nav-action { word-break: keep-all; overflow-wrap: any
   .catalog-inline-quantity input { min-width: 0; width: 100%; min-height: 2.875rem; padding: .45rem .5rem; font-size: 1rem; scroll-margin-block: 5rem 6rem; }
   .catalog-inline-quantity>span { color: var(--forest); font-weight: 650; }
 }
+
+/* Keep completed mobile quote lines compact, without removing editable form fields. */
+.item-compact-summary, .quote-form .item-compact-toggle { display: none; }
+@media (max-width: 48rem) {
+  .quote-mobile-intro { padding-top: .9rem; }
+  .quote-mobile-intro h2 { font-size: 1.5rem; }
+  .quote-mobile-intro>p { margin-top: .3rem; font-size: 1rem; }
+  .quote-form { padding-top: .9rem; }
+  .quote-form>.quote-section-box { margin-bottom: 1.1rem; }
+  .quote-form .item-compact-toggle { display: inline-flex; min-width: 0; min-height: 2.75rem; padding: .35rem .65rem; font-size: .9375rem; color: var(--forest); }
+  .quote-form .item-number .item-remove-button { min-height: 2.75rem; font-size: .9375rem; color: #755a50; }
+  .quote-form .item-line[data-compact=true] .item-number { margin: 0; gap: .4rem; }
+  .quote-form .item-line[data-compact=true] .item-badge,
+  .quote-form .item-line[data-compact=true]>.item-fields,
+  .quote-form .item-line[data-compact=true]>.spec-field { display: none; }
+  .quote-form .item-line[data-compact=true] .item-compact-summary { display: grid; flex: 1; min-width: 0; gap: .15rem; overflow-wrap: anywhere; color: var(--forest); }
+  .item-compact-summary strong { font-size: 1.0625rem; }
+  .item-compact-summary span { font-size: .9375rem; font-weight: 500; color: #526350; }
+}

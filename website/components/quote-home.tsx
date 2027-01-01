@@ -37,6 +37,7 @@ function displayPhone(value: string) {
 export default function QuoteHome({ initialTestMode = false, initialConfigured = false }: { initialTestMode?: boolean; initialConfigured?: boolean }) {
   const [lines, setLines] = useState<Line[]>([emptyLine(0)]);
   const nextLine = useRef(1);
+  const [activeQuoteLineId, setActiveQuoteLineId] = useState<number | null>(null);
   const [pickerLineId, setPickerLineId] = useState<number | null>(null);
   const [name, setName] = useState(""); const [phone, setPhone] = useState("");
   const [region, setRegion] = useState(""); const [message, setMessage] = useState("");
@@ -193,6 +194,8 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
 
   const clearProblem = (id: string) => setProblems(old => old.filter(problem => problem.id !== id));
   function focusField(id: string) {
+    const line = /^(?:species|quantity|spec)-(\d+)$/.exec(id);
+    if (line) setActiveQuoteLineId(Number(line[1]));
     requestAnimationFrame(() => {
       const field = document.getElementById(id);
       const disclosure = field?.closest("details");
@@ -201,6 +204,8 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
     });
   }
   function moveToQuoteStep(id: string, block: ScrollLogicalPosition) {
+    const line = /^quantity-field-(\d+)$/.exec(id);
+    if (line) setActiveQuoteLineId(Number(line[1]));
     requestAnimationFrame(() => {
       const target = document.getElementById(id);
       if (!target) return;
@@ -230,6 +235,7 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
   function stepQuantity(id: number, step: -1 | 1) {
     if (locked) return;
     clearProblem("quantity-" + id);
+    setActiveQuoteLineId(id);
     setLines(old => old.map(line => {
       if (line.id !== id) return line;
       const parsed = Number(line.quantity);
@@ -355,7 +361,7 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
     videoQuoteDrafts.current.clear(); mainQuoteDraft.current = null; activeVideoQuote.current = null;
     setVideoQuoteOpen(false); setVideoQuoteSource(null); setVideoQuoteNotice("");
     setLines([emptyLine(nextLine.current++)]); setMessage("");
-    setCatalogRevision(value => value + 1);
+    setCatalogRevision(value => value + 1); setActiveQuoteLineId(null);
     setMenuOpen(false); setSampleOpen(false);
   }
   function prepare(event: FormEvent) {
@@ -462,9 +468,16 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
                 <CircleAlert aria-hidden="true" /><div role="status"><strong>수량 {hasInvalidQuantity ? "확인" : "미입력"} {pendingQuantityLines.length}건</strong><p>{pendingQuantityLines.slice(0, 3).map(line => line.species).join(" · ")}{pendingQuantityLines.length > 3 ? ` 외 ${pendingQuantityLines.length - 3}종` : ""}</p></div>
                 <Button type="button" variant="ghost" onClick={() => focusField(`quantity-${pendingQuantityLines[0].id}`)}>입력하기<ChevronRight aria-hidden="true" /></Button>
               </div>}
-              <div className="line-list">{lines.map((line, index) => <div className="item-line" key={line.id}>
-              <div className="item-number"><span className="item-badge">품목 {index + 1}</span><div className="item-header-actions">{line.species.trim() && !hasValidQuantity(line.quantity) ? <span className="item-pending-label">수량 {line.quantity.trim() ? "확인" : "필요"}</span> : null}{lines.length > 1 && <Button type="button" variant="ghost" className="item-remove-button" aria-label={`품목 ${index + 1} ${line.species} 빼기`} onClick={() => removeLine(line.id)}><X aria-hidden="true" />빼기</Button>}</div></div>
-              <div className="item-fields">
+              <div className="line-list">{lines.map((line, index) => {
+              const canCompact = !videoQuoteOpen && count > 1 && !!line.species.trim() && hasValidQuantity(line.quantity) &&
+                !problems.some(problem => [`species-${line.id}`, `quantity-${line.id}`, `spec-${line.id}`].includes(problem.id));
+              const compact = canCompact && activeQuoteLineId !== line.id;
+              return <div className="item-line" key={line.id} data-compact={compact ? "true" : undefined}>
+              <div className="item-number"><span className="item-badge">품목 {index + 1}</span>
+                {compact && <div className="item-compact-summary"><strong>{line.species}</strong><span>{Number(line.quantity).toLocaleString()}주{line.specification.trim() ? ` · ${line.specification}` : ""}</span></div>}
+                <div className="item-header-actions">
+                  {canCompact && <Button type="button" variant="outline" className="item-compact-toggle" aria-label={`${line.species} ${compact ? "수정" : "접기"}`} aria-expanded={!compact} aria-controls={`item-fields-${line.id} item-spec-${line.id}`} onClick={() => setActiveQuoteLineId(compact ? line.id : null)}>{compact ? "수정" : "접기"}</Button>}{line.species.trim() && !hasValidQuantity(line.quantity) ? <span className="item-pending-label">수량 {line.quantity.trim() ? "확인" : "필요"}</span> : null}{lines.length > 1 && <Button type="button" variant="ghost" className="item-remove-button" aria-label={`품목 ${index + 1} ${line.species} 빼기`} onClick={() => removeLine(line.id)}><X aria-hidden="true" />빼기</Button>}</div></div>
+              <div id={`item-fields-${line.id}`} className="item-fields" onFocusCapture={() => setActiveQuoteLineId(line.id)}>
                 <div className="field species-field">
                   <Label htmlFor={"species-" + line.id} onClick={() => { if (!locked) focusField("species-" + line.id); }}>묘목 이름 <small>필수</small></Label>
                   <div className="species-select-row">
@@ -490,17 +503,17 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
                   <div className="quantity-quick-select">
                     <p>수량 빠른선택</p>
                     <div className="quantity-presets" role="group" aria-label={`품목 ${index + 1} 수량 빠른선택`}>
-                      {quantityPresets.map(quantity => <Button key={quantity} type="button" variant="outline" aria-label={`품목 ${index + 1} 수량 ${quantity}주로 설정`} aria-pressed={Number(line.quantity) === quantity} onClick={() => updateLine(line.id, "quantity", String(quantity))}>{quantity}주</Button>)}
+                      {quantityPresets.map(quantity => <Button key={quantity} type="button" variant="outline" aria-label={`품목 ${index + 1} 수량 ${quantity}주로 설정`} aria-pressed={Number(line.quantity) === quantity} onClick={() => { setActiveQuoteLineId(line.id); updateLine(line.id, "quantity", String(quantity)); }}>{quantity}주</Button>)}
                     </div>
                   </div>
                   {fieldError("quantity-" + line.id)}
                 </div>
               </div>
-              <details className="spec-field">
+              <details id={`item-spec-${line.id}`} className="spec-field" onFocusCapture={() => setActiveQuoteLineId(line.id)}>
                 <summary className="quote-disclosure"><span>희망 규격 <small>{line.specification.trim() ? "입력됨" : "선택"}</small></span><ChevronDown aria-hidden="true" /></summary>
                 <div className="field quote-spec-value"><Label className="sr-only" htmlFor={`spec-${line.id}`}>희망 규격</Label><Input id={`spec-${line.id}`} maxLength={120} placeholder="예: 2년생, 키 1m" value={line.specification} onChange={e => updateLine(line.id, "specification", e.target.value)} {...fieldAttrs(`spec-${line.id}`)} />{fieldError(`spec-${line.id}`)}</div>
               </details>
-            </div>)}</div>
+            </div>; })}</div>
               <Button className="add-line" type="button" variant="outline" disabled={!canAddLine} onClick={videoQuoteOpen ? addManualLine : () => moveToQuoteStep("trees-title", "start")}><Plus aria-hidden="true" />다른 묘목 추가</Button>
               {!videoQuoteOpen && <Button className="quote-manual-add" type="button" variant="link" disabled={!canAddLine} onClick={addManualLine}>목록에 없는 묘목 직접 입력</Button>}
             </fieldset>
