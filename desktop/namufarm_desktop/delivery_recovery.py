@@ -42,6 +42,8 @@ class DeliveryRecoveryTools:
         self.message.setEnabled(False)
         if hasattr(self, 'subject'):
             self.subject.setEnabled(False)
+        if getattr(self, 'attachment_check', None) is not None:
+            self.attachment_check.setEnabled(False)
         if hasattr(self, 'recipient_phone'):
             self.recipient_phone.setReadOnly(True)
             if pending.get('channel') == 'sms':

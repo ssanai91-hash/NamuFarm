@@ -102,7 +102,7 @@ def fit_delivery_message(dialog):
         width = max(1, body.viewport().width() - 12)
         height = max(1, body.viewport().height() - 12)
         # Fit ordinary quotes while keeping long messages fully editable and accessible.
-        minimum, preferred = (14, 16) if large else (12, 14)
+        minimum, preferred = (16, 17) if large else (14, 15)
         size = preferred
         document = QTextDocument()
         document.setDocumentMargin(0)
@@ -128,7 +128,7 @@ def setup_delivery_reading(dialog, layout):
     dialog.setMinimumSize(620, 560)
     dialog.message.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
     dialog.message.setStyleSheet("QPlainTextEdit{padding:6px;font-size:@size@px;}".replace(
-        "@size@", "16" if QApplication.instance().property("namufarmLargeFont") else "14"))
+        "@size@", "17" if QApplication.instance().property("namufarmLargeFont") else "15"))
     dialog.message.document().setDocumentMargin(0)
     dialog.message.textChanged.connect(lambda: fit_delivery_message(dialog))
     fit_delivery_message(dialog)
@@ -1057,7 +1057,8 @@ class QuoteDeliveryTools:
 
         self.email_status_badge.setText(email_text.removeprefix("메일 ") if getattr(self, "integrated_delivery", False) else email_text)
         self.email_status_badge.setProperty("done", email_done)
-        self.email_status_badge.setProperty("state", "success" if email_done else "idle")
+        self.email_status_badge.setProperty("state", "success" if email_done else
+                                            "pending" if email_text in ("메일 결과불명", "메일 재전송") else "idle")
         self.email_status_badge.style().unpolish(self.email_status_badge)
         self.email_status_badge.style().polish(self.email_status_badge)
         for action, text in ((self.sms_button, sms_text), (self.email_button, email_text)):
@@ -1087,21 +1088,8 @@ class QuoteDeliveryTools:
             QMessageBox.information(self, "메일 주소 확인", "고객 이메일이 입력되지 않았습니다.")
             return
 
-        attachment_path = None
-        if self.generated_quote_path and Path(self.generated_quote_path).is_file():
-            answer = QMessageBox.question(
-                self,
-                "공식견적서 첨부",
-                (
-                    "공식견적서가 생성되어 있습니다.\n"
-                    f"{Path(self.generated_quote_path).name}\n\n"
-                    "메일에 첨부해서 보내시겠습니까?"
-                ),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.Yes,
-            )
-            if answer == QMessageBox.StandardButton.Yes:
-                attachment_path = self.generated_quote_path
+        # Let the operator review the generated PDF selection in the mail window.
+        attachment_path = self.generated_quote_path if self.generated_quote_path and Path(self.generated_quote_path).is_file() else None
 
         dialog = QuoteEmailDialog(
             self.draft, self.manager, self,
@@ -2908,14 +2896,20 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
         subject_row.addWidget(self.subject, 1)
         address.addLayout(subject_row, 1, 0, 1, 5)
 
+        self.attachment_check = None
         if self.attachment_path is not None:
             attachment_row = QHBoxLayout()
             attachment_row.setSpacing(12)
-            attachment_row.addWidget(label("첨부파일", "emailSectionTitle"))
-            self.attachment_label = QLabel(self.attachment_path.name)
-            self.attachment_label.setObjectName("quoteFileName")
+            self.attachment_check = QCheckBox("공식견적서 PDF 첨부")
+            self.attachment_check.setChecked(True)
+            self.attachment_check.setEnabled(False)
+            self.attachment_label = label(self.attachment_path.name, "quoteFileName", True)
+            self.attachment_label.setToolTip(self.attachment_path.name)
+            attachment_row.addWidget(self.attachment_check)
             attachment_row.addWidget(self.attachment_label, 1)
             layout.addLayout(attachment_row)
+        else:
+            layout.addWidget(label("첨부파일 없음 · 공식견적서는 작업대에서 생성할 수 있습니다.", "muted", True))
 
         layout.addWidget(label("메일 내용", "emailSectionTitle"))
 
@@ -3038,6 +3032,8 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
             quota = 0
         ready = bool(self.recipient_email.text().strip()) and quota > 0
         self.send_button.setEnabled(ready)
+        if self.attachment_check is not None:
+            self.attachment_check.setEnabled(ready)
         if not self.recipient_email.text().strip():
             self.status.setText("메일 전송 준비 실패 · 고객 이메일을 입력해주세요.")
         elif quota <= 0:
@@ -3072,10 +3068,13 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
         self.cancel_button.setEnabled(False)
         self.status.setText("메일 전송 중")
         plain, html = self.plain_body(), self.html_body()
+        attachment = self.attachment_path if self.attachment_check is not None and self.attachment_check.isChecked() else None
+        if self.attachment_check is not None:
+            self.attachment_check.setEnabled(False)
         task = Task(
             lambda: self.manager.send_quote_email(
                 self.draft, subject, plain, html,
-                attachment_path=self.attachment_path,
+                attachment_path=attachment,
             ),
             None, self
         )
@@ -3098,6 +3097,8 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
             self.message.setEnabled(True)
             self.cancel_button.setEnabled(True)
             self.send_button.setEnabled(True)
+            if self.attachment_check is not None:
+                self.attachment_check.setEnabled(True)
             self.status.setText("메일 전송 실패 · " + error)
             return
         if not isinstance(value, dict):
@@ -3105,6 +3106,8 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
             self.message.setEnabled(True)
             self.cancel_button.setEnabled(True)
             self.send_button.setEnabled(True)
+            if self.attachment_check is not None:
+                self.attachment_check.setEnabled(True)
             self.status.setText("메일 전송 결과 확인 필요 · 응답을 확인하지 못했습니다. 전송 내역을 확인해주세요.")
             return
         self.delivery_state = dict(value.get("delivery") or {})
@@ -3124,7 +3127,8 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
         self.delivery_state = dict(state)
         self.check_button.setEnabled(False)
         if state.get("deliveryResolution") == "sent":
-            self.email_sent({"delivery": state, "attachmentName": self.attachment_path.name if self.attachment_path else ""}, "", False)
+            # Recovery confirms the send, not the currently displayed PDF selection.
+            self.email_sent({"delivery": state}, "", False)
         else:
             self.subject.setEnabled(True)
             self.message.setEnabled(True)
