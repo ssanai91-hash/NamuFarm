@@ -561,12 +561,15 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
         <a href={`tel:${businessInfo.mobile.replaceAll("-", "")}`} className="nav-action nav-call" aria-label={`전화 상담 ${businessInfo.mobile}`}><Phone aria-hidden="true" />전화 상담</a>
         <a href="#quote" className="nav-action nav-quote">묘목 견적요청</a>
       </nav>
+      <a className="mobile-header-call" href={`tel:${businessInfo.mobile.replaceAll("-", "")}`} aria-label={`전화 상담 ${businessInfo.mobile}`}><Phone aria-hidden="true" />전화</a>
       <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
         <DialogTrigger asChild><Button variant="outline" className="menu-button" aria-label="메뉴 열기"><MenuIcon aria-hidden="true" />메뉴</Button></DialogTrigger>
         <DialogContent className="menu-dialog" showCloseButton={false}>
           <DialogClose asChild><Button className="dialog-dismiss" variant="ghost" aria-label="메뉴 닫기"><X aria-hidden="true" /><span>닫기</span></Button></DialogClose>
-          <DialogHeader><DialogTitle>나무팜</DialogTitle><DialogDescription>자주 묻는 질문 · 문의 · 전화 상담</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>나무팜</DialogTitle><DialogDescription>묘목 찾기 · 재배 자료 · 견적과 문의</DialogDescription></DialogHeader>
           <nav aria-label="모바일 메뉴">
+            <a href="#trees" className="nav-action" onClick={event => goToSectionFromMenu(event, "trees")}>묘목 찾아보기</a>
+            <a href="#resources" className="nav-action" onClick={event => goToSectionFromMenu(event, "resources")}>재배 자료와 스토어</a>
             <a href="#questions" className="nav-action nav-faq" onClick={event => goToSectionFromMenu(event, "questions")}>자주 묻는 질문</a>
             <button type="button" className="nav-action nav-inquiry" onClick={() => { inquiryOpener.current = document.querySelector<HTMLButtonElement>(".menu-button"); setMenuOpen(false); requestAnimationFrame(() => setInquiryOpen(true)); }} aria-haspopup="dialog">문의 남기기</button>
             <a href={`tel:${businessInfo.mobile.replaceAll("-", "")}`} className="nav-action nav-call" aria-label={`전화 상담 ${businessInfo.mobile}`} onClick={() => setMenuOpen(false)}><Phone aria-hidden="true" />전화 상담</a>
@@ -598,7 +601,7 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
         <aside className="quote-intro"><span className="overline">묘목 견적 상담</span><h2 id="quote-title">필요한 만큼,<br />함께 알아볼게요.</h2><p>수량은 <strong>주 단위</strong>로 적어주세요.<br />규격을 몰라도 괜찮습니다.</p><div className="intro-promise"><ShieldCheck /><p>견적 요청만으로<br /><strong>주문이나 결제가 확정되지 않아요.</strong></p></div><a href="#trees" className="back-to-trees">묘목 더 찾아보기</a></aside>
         {videoQuoteOpen ? <p className="quote-popup-placeholder">견적 팝업에서 작성 중입니다. 입력 내용은 함께 유지됩니다.</p> : quoteForm}
       </div></section>
-      <section className="nursery-resources wrap" aria-labelledby="nursery-resources-title">
+      <section id="resources" className="nursery-resources wrap" aria-labelledby="nursery-resources-title">
         <h2 id="nursery-resources-title">재배 자료와 스토어</h2>
         <div className="hero-resource-actions"><Button type="button" variant="outline" className="hero-videos hero-youtube" aria-haspopup="dialog" onClick={openVideos}><svg viewBox="0 0 28 22" aria-hidden="true" focusable="false" className="hero-brand-icon"><rect x="1" y="1" width="26" height="20" rx="6" fill="#ffffff" /><path d="M11 6.5 19 11 11 15.5Z" fill="currentColor" /></svg><span>유튜브 재배 영상</span></Button><Button type="button" variant="outline" className="hero-videos hero-blog" aria-haspopup="dialog" onClick={openBlog}><FileText aria-hidden="true" /><span>묘목 정보 블로그</span></Button><Button asChild variant="outline" className="hero-videos hero-store"><a href={naverStoreUrl} target="_blank" rel="noopener noreferrer" aria-label="네이버 스토어 바로가기 · 새 창"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="hero-brand-icon"><rect x="1" y="1" width="22" height="22" rx="5" fill="#ffffff" /><path d="M7 6h3l4 6.2V6h3v12h-3l-4-6.2V18H7Z" fill="currentColor" /></svg><span>네이버 스마트스토어</span><ExternalLink className="hero-resource-external" aria-hidden="true" /></a></Button></div>
       </section>

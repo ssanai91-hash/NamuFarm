@@ -3336,3 +3336,16 @@ button,[data-slot=button],.nav-action { word-break: keep-all; overflow-wrap: any
   .item-compact-summary strong { font-size: 1.0625rem; }
   .item-compact-summary span { font-size: .9375rem; font-weight: 500; color: #526350; }
 }
+
+/* Mobile information shortcuts: reach the existing content without a long scroll. */
+.mobile-header-call { display: none; }
+@media (max-width: 48rem) {
+  .site-header .mobile-header-call { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; margin-left: auto; min-height: 2.75rem; padding: .35rem .5rem; color: var(--forest); font-size: 1rem; font-weight: 650; text-decoration: none; white-space: nowrap; }
+  .mobile-header-call svg { width: 1.15rem; height: 1.15rem; flex-shrink: 0; }
+  .mobile-header-call:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+  .site-header .mobile-header-call + .menu-button { margin-left: 0; }
+  .nursery-resources { padding-block: 1rem; }
+  .nursery-resources h2 { margin-bottom: .45rem; }
+  .nursery-resources .hero-resource-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .4rem; }
+  .nursery-resources .hero-resource-actions .hero-videos { min-height: 4.5rem; height: auto; flex-direction: column; justify-content: center; gap: .3rem; padding: .45rem .25rem; font-size: .9375rem; line-height: 1.35; text-align: center; overflow-wrap: anywhere; white-space: normal; }
+}
