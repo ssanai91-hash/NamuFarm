@@ -5018,9 +5018,10 @@ class SellerWindow(MainWindow):
             action.triggered.connect(old_button.click)
             self.sales_data_actions.append((action, old_button))
         self.sales_data_menu.addSeparator()
+        self.local_excel_folder_action = self.sales_data_menu.addAction("로컬 엑셀 폴더 열기", self.open_local_excel_folder)
         self.storage_status_action = self.sales_data_menu.addAction("자료 보관 상태")
         self.storage_status_action.triggered.connect(self.request_storage_status)
-        self.sales_data_menu.addAction("대기 내역 · 복구 기록", self.open_pending_center)
+        self.pending_center_action = self.sales_data_menu.addAction("대기 내역 · 복구 기록", self.open_pending_center)
         self.sales_data_button.setMenu(self.sales_data_menu)
         self.sales_data_menu.aboutToShow.connect(self.update_sales_menu)
         self.header_actions.addWidget(self.sales_data_button)
@@ -5389,7 +5390,12 @@ class SellerWindow(MainWindow):
             self.pending_button.setEnabled(bool(self.manager and not self.task and not getattr(self, "demo_mode", False)))
         if hasattr(self, "status_pending"):
             self.status_connection.setText(self.sidebar_connection.text())
-            self.status_pending.setText(f"저장 확인 {write_pending:,} · 결과 확인 {result_pending:,}")
+            copy_error = bool(self.data.get("copyError"))
+            self.status_pending.setText(f"저장 확인 {write_pending:,} · 결과 확인 {result_pending:,}" +
+                                        (" · 엑셀 확인 필요" if copy_error else ""))
+            self.status_pending.setToolTip(text + "\n" + str(self.data.get("copyError") or
+                                                               "판매관리 › 자료 관리 › 대기 내역에서 개별 확인"))
+            self.status_pending.setStyleSheet(f"color:{TOKENS['quote-fg'] if pending or copy_error else TOKENS['muted']};")
             self.status_auto.setText("자동 가져오기 켜짐" if self.auto_check.isChecked() else "자동 가져오기 꺼짐")
         self.storage_status.setText(text)
         self.storage_status.setToolTip(
@@ -5707,7 +5713,11 @@ class SellerWindow(MainWindow):
         self.update_controls()
 
     def update_sales_menu(self):
-        self.storage_status_action.setEnabled(bool(self.manager and not self.task and not getattr(self, "demo_mode", False)))
+        ready = bool(self.manager and not self.task and not getattr(self, "demo_mode", False))
+        self.storage_status_action.setEnabled(ready)
+        self.local_excel_folder_action.setEnabled(ready)
+        self.pending_center_action.setEnabled(ready)
+        self.pending_center_action.setText(self.pending_button.text() + " · 복구 기록")
         for action, original in self.sales_data_actions:
             action.setEnabled(original.isEnabled())
 
@@ -5828,10 +5838,23 @@ class SellerWindow(MainWindow):
         else:
             self.apply_view(self.manager.view())
 
-    def export_local_sales(self):
-        if not self.manager or self.task:
+    def local_excel_folder(self):
+        saved = self.ui_settings.value("ui/localExcelFolder", "", type=str)
+        if saved and Path(saved).is_dir():
+            return Path(saved)
+        return self.manager.vault.path.parent
+
+    def open_local_excel_folder(self):
+        if not self.manager or self.task or getattr(self, "demo_mode", False):
             return
-        folder = QFileDialog.getExistingDirectory(self, "확정견적·판매관리 엑셀을 저장할 폴더", str(self.manager.vault.path.parent))
+        path = self.local_excel_folder()
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+            QMessageBox.warning(self, "로컬 엑셀 폴더", "폴더를 열지 못했습니다.\n" + str(path))
+
+    def export_local_sales(self):
+        if not self.manager or self.task or getattr(self, "demo_mode", False):
+            return
+        folder = QFileDialog.getExistingDirectory(self, "확정견적·판매관리 엑셀을 저장할 폴더", str(self.local_excel_folder()))
         if not folder:
             return
         targets = [Path(folder) / name for name in ("나무팜-확정견적.xlsx", "나무팜-판매관리.xlsx")]
@@ -5840,16 +5863,35 @@ class SellerWindow(MainWindow):
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
-        self.run_job("로컬 엑셀 내보내는 중…", lambda: self.manager.export_local(folder), self.sales_transfer_finished)
+        self.run_job("로컬 엑셀 내보내는 중…", lambda: self.manager.export_local(folder),
+                     lambda value: self.local_excel_exported(value, folder))
+
+    def local_excel_exported(self, value, folder):
+        self.sales_transfer_finished(value)
+        self.ui_settings.setValue("ui/localExcelFolder", str(folder))
+        self.message.setToolTip("엑셀 내보내기 위치: " + str(folder) + "\n"
+                                "나무팜-확정견적.xlsx · 나무팜-판매관리.xlsx\n"
+                                "판매관리 › 자료 관리 › 로컬 엑셀 폴더 열기")
 
     def import_local_sales(self):
-        if not self.manager or self.task or not self.allow_discard():
+        if not self.manager or self.task or getattr(self, "demo_mode", False) or not self.allow_discard():
             return
         paths, _ = QFileDialog.getOpenFileNames(self, "나피에서 내보낸 확정견적·판매관리 엑셀 선택",
-                                               str(self.manager.vault.path.parent), "나피 엑셀 (*.xlsx)")
-        if paths:
-            self.run_job("로컬 자료를 주문번호 기준으로 합치는 중…", lambda: self.manager.import_local(paths),
-                         self.sales_transfer_finished)
+                                               str(self.local_excel_folder()), "나피 엑셀 (*.xlsx)")
+        if not paths:
+            return
+        if len(paths) > 2:
+            QMessageBox.information(self, "엑셀 불러오기", "확정견적·판매관리 엑셀을 최대 두 개 선택해주세요.")
+            return
+        if QMessageBox.question(self, "로컬 엑셀 불러오기",
+                "선택한 엑셀의 보관자료를 현재 PC 자료에 합칠까요?\n\n" +
+                "\n".join(Path(path).name for path in paths) +
+                "\n\n표의 셀을 직접 수정한 내용은 반영하지 않습니다. 기존 자료는 검증 후 병합합니다.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        self.run_job("로컬 자료를 주문번호 기준으로 합치는 중…", lambda: self.manager.import_local(paths),
+                     self.sales_transfer_finished)
 
     def open_customer_order(self, *args):
         if getattr(self, "demo_mode", False) or not self.manager or self.task:
