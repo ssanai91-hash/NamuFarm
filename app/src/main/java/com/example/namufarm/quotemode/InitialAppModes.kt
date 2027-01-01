@@ -84,7 +84,7 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
                     Column(Modifier.navigationBarsPadding()) {
                         HorizontalDivider(color = NamuColors.border)
                         NavigationBar(containerColor = NamuColors.surface, tonalElevation = 0.dp,
-                            modifier = Modifier.height(if (LocalDensity.current.fontScale > 1.15f) 116.dp else 92.dp), windowInsets = WindowInsets(0, 0, 0, 0)) {
+                            modifier = Modifier.heightIn(min = if (LocalDensity.current.fontScale > 1.15f) 116.dp else 84.dp), windowInsets = WindowInsets(0, 0, 0, 0)) {
                             labels.forEachIndexed { index, label ->
                                 val count = when (index) {
                                     0 -> inbox.requests.count { it.status == "신규" }

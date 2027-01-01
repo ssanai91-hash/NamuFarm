@@ -73,7 +73,7 @@ internal fun NamuDialog(
                 Surface(color = if (documentStyle) NamuColors.surface else MaterialTheme.colorScheme.surface) {
                     Column(
                         Modifier.fillMaxWidth().navigationBarsPadding()
-                            .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 8.dp else 16.dp),
+                            .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact || !documentStyle) 8.dp else 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (documentStyle) HorizontalDivider(color = namuTone(0xFFE2E6ED))
@@ -91,13 +91,13 @@ internal fun NamuDialogHeader(title: String, subtitle: String, onClose: () -> Un
     Surface(color = if (documentStyle) NamuColors.surface else MaterialTheme.colorScheme.surface) {
         Row(
             Modifier.fillMaxWidth().padding(start = if (compact) 16.dp else 20.dp,
-                top = if (compact) 6.dp else 12.dp, end = 8.dp, bottom = if (compact) 8.dp else 16.dp),
+                top = if (compact) 6.dp else if (!documentStyle) 8.dp else 12.dp, end = 8.dp, bottom = if (compact || !documentStyle) 8.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = if (documentStyle) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
-                    fontWeight = if (documentStyle) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.semantics { heading() })
-                Text(subtitle, style = if (documentStyle) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                if (subtitle.isNotBlank()) Text(subtitle, style = if (documentStyle) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "닫기") }
         }
@@ -251,22 +251,22 @@ internal fun NamuCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = nu
 @Composable
 internal fun NamuPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, icon: ImageVector? = null) {
-    Button(onClick, modifier.heightIn(min = 52.dp), enabled = enabled,
-        shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    Button(onClick, modifier.heightIn(min = 48.dp), enabled = enabled,
+        shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         colors = ButtonDefaults.buttonColors(containerColor = NamuColors.primary)) {
         icon?.let { Icon(it, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 internal fun NamuSecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, icon: ImageVector? = null) {
-    OutlinedButton(onClick, modifier.heightIn(min = 52.dp), enabled = enabled,
+    OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled = enabled,
         shape = RoundedCornerShape(12.dp), border = BorderStroke(1.5.dp, NamuColors.primary),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
         icon?.let { Icon(it, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, fontSize = 15.sp, textAlign = TextAlign.Center)
+        Text(text, fontSize = 16.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -302,17 +302,17 @@ internal fun NamuSegmented(options: List<NamuSegment>, selected: Int, onSelect: 
 internal fun NamuTopBar(title: String, syncText: String? = null, onSync: (() -> Unit)? = null,
     concept: NamuConcept? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Surface(color = NamuColors.surface) {
-        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 20.dp, end = 12.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 12.dp, end = 12.dp)) {
             val actionWidth = maxWidth * 0.68f
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
                 concept?.let { NamuIconTile(it.visual, 32.dp, Modifier.padding(end = 8.dp)) }
                 // The last-sync time sits under the title so the right-hand buttons stay on one centre line.
                 Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                    Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = NamuColors.text, maxLines = 1)
-                    syncText?.let { Text(it, fontSize = 14.sp, color = NamuColors.muted, maxLines = 1) }
+                    Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = NamuColors.text, maxLines = 2)
+                    syncText?.let { Text(it, fontSize = 14.sp, color = NamuColors.muted, maxLines = 2) }
                 }
                 FlowRow(Modifier.widthIn(max = actionWidth).padding(vertical = 6.dp), itemVerticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     actions()
                     // 동기화 = 못 보낸 수정을 서버로 보내고 서버 최신 자료를 받아오기. Labelled so it is never a guess.
                     onSync?.let { NamuTopBarButton("동기화", it, primary = true, icon = Icons.Outlined.CloudSync) }
@@ -327,10 +327,10 @@ internal fun NamuTopBar(title: String, syncText: String? = null, onSync: (() -> 
 internal fun NamuTopBarButton(text: String, onClick: () -> Unit, primary: Boolean = false, enabled: Boolean = true,
     icon: ImageVector? = null) {
     val ink = if (primary) NamuColors.onPrimary else namuTone(0xFF3F4F47)
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(19.dp),
+    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(22.dp),
         color = if (primary) NamuColors.primary else NamuColors.surface,
         border = if (primary) null else BorderStroke(1.5.dp, namuTone(0xFFC9D4CE))) {
-        Row(Modifier.height(38.dp).widthIn(min = 88.dp).padding(horizontal = 12.dp),
+        Row(Modifier.heightIn(min = 44.dp).widthIn(min = 88.dp).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
             icon?.let { Icon(it, null, Modifier.size(17.dp), tint = ink) }
             Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1)
