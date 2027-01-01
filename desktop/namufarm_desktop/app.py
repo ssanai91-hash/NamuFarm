@@ -539,6 +539,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(8)
         self.request_search = QLineEdit()
         self.request_search.setPlaceholderText("고객명 · 접수번호 · 연락처 · 묘목 검색")
+        self.request_search.setClearButtonEnabled(True)
         self.request_search.setToolTip("접수번호·고객명·연락처·메일주소·묘목·지역·요청사항을 검색합니다.")
         self.request_search.textChanged.connect(self.refresh_requests)
         layout.addWidget(self.request_search)
@@ -567,11 +568,16 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(page, "온라인 견적 요청함")
 
     def refresh_requests(self):
-        query = self.request_search.text().casefold()
+        query = self.request_search.text().strip().casefold()
+        phone_query = query.replace("-", "").replace(" ", "")
         quick = getattr(self, "request_quick_filter", "all")
         today = datetime.now(SEOUL).date()
+        previous_rows = getattr(self, "request_rows", [])
+        previous_index = self.request_table.currentRow()
+        previous_id = previous_rows[previous_index]["requestId"] if 0 <= previous_index < len(previous_rows) else None
         self.request_rows = [r for r in self.data["requests"] if r.get("status", "신규") == "신규"
-                            and query in (r["requestId"] + r.get("receiptNumber", "") + str(r["personal"])).casefold()
+                            and (query in (r["requestId"] + (r.get("receiptNumber") or "") + str(r["personal"])).casefold()
+                                 or (phone_query.isdigit() and phone_query in str(r["personal"].get("customerPhone", "")).replace("-", "").replace(" ", "")))
                             and (quick != "formal" or r["personal"].get("formalQuoteRequested"))
                             and (quick != "today" or record_date(r["createdAt"]) == today)]
         self.request_table.set_empty_message(
@@ -585,6 +591,9 @@ class MainWindow(QMainWindow):
                    r["personal"].get("message") or "—") for r in self.request_rows])
         self.request_table.clearSelection()
         self.request_table.setCurrentCell(-1, -1)
+        restored = next((i for i, row in enumerate(self.request_rows) if row["requestId"] == previous_id), None)
+        if restored is not None:
+            self.request_table.selectRow(restored)
         self.request_table.blockSignals(False)
         self.update_controls()
 

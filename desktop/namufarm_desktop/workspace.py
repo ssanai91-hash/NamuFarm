@@ -4676,7 +4676,10 @@ class SellerWindow(MainWindow):
         self.request_splitter.addWidget(self.request_detail)
         self.request_splitter.setStretchFactor(0, 1)
         self.request_splitter.setSizes([700, 400])
-        layout.insertWidget(position, self.request_splitter, 1)
+        self.request_filter_summary = label("", "muted")
+        self.request_filter_summary.hide()
+        layout.insertWidget(position, self.request_filter_summary)
+        layout.insertWidget(position + 1, self.request_splitter, 1)
         layout.removeItem(self.request_actions)
         self.request_actions_box = QWidget(self)
         self.request_actions_box.setLayout(self.request_actions)
@@ -4713,9 +4716,14 @@ class SellerWindow(MainWindow):
         self.request_detail_primary.setEnabled(selected and self.request_quote_button.isEnabled())
         self.request_detail_delete.setEnabled(selected and self.delete_button.isEnabled())
         if not selected:
+            self.request_detail_primary.setText("견적 작성하기 →")
             self.request_detail.show_request(None)
             return
         row = self.request_rows[index]
+        recovery = (self.data.get("quoteRecovery") or {}).get("draft") or {}
+        has_draft = recovery.get("sourceRequestId") == row["requestId"] or any(
+            draft.get("sourceRequestId") == row["requestId"] for draft in self.data.get("drafts", []))
+        self.request_detail_primary.setText("이어서 작성 →" if has_draft else "견적 작성하기 →")
         self.request_detail.show_request(row)
 
     def update_sidebar_clock(self):
@@ -4750,8 +4758,7 @@ class SellerWindow(MainWindow):
             self.request_header_count.setText(f"{total:,}")
             self.request_header_count.setAccessibleName(f"견적요청 {total:,}건")
             self.request_header_group.setToolTip(f"전체 신규 견적요청 {total:,}건 · 검색어와 무관한 건수입니다.")
-            large = bool(QApplication.instance().property("namufarmLargeFont"))
-            stacked_buttons = not request_page and (self.width() < 1240 or large)
+            stacked_buttons = not request_page and self.width() < 1240
             self.transfer_buttons.setDirection(QBoxLayout.Direction.TopToBottom if stacked_buttons
                                                else QBoxLayout.Direction.LeftToRight)
             if request_page:
@@ -4767,6 +4774,11 @@ class SellerWindow(MainWindow):
         super().refresh_requests()
         if hasattr(self, "page_title"):
             self.set_page_count(self.PAGE_REQUESTS, len(self.request_rows))
+            if hasattr(self, "request_filter_summary"):
+                total = sum(row.get("status", "신규") == "신규" for row in self.data.get("requests", []))
+                filtered = bool(self.request_search.text().strip()) or self.request_quick_filter != "all"
+                self.request_filter_summary.setText(f"검색 결과 {len(self.request_rows):,}건 / 전체 신규 {total:,}건")
+                self.request_filter_summary.setVisible(filtered)
             for i, row in enumerate(self.request_rows):
                 self.request_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, date_text(row["createdAt"]))
                 self.request_table.item(i, 0).setToolTip((row.get("receiptNumber") or "접수번호 없음") + "\n" + timestamp(row["createdAt"]))
