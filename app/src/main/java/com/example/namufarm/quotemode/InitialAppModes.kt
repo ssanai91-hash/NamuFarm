@@ -58,6 +58,12 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
             pager.scrollToPage(3)
         }
     }
+    LaunchedEffect(pager.currentPage) {
+        if (pager.currentPage == 0) {
+            management.loadTodayData()
+            inquiry.reloadLocal()
+        }
+    }
     NamuTheme {
         Scaffold(containerColor = NamuColors.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = {

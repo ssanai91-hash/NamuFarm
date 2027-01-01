@@ -365,6 +365,7 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
                 quotes = self._local_quotes()
             except (UserError, OSError):
                 pass
+        quote_read_error = quote_error
         registered = ({r["metadata"]["orderNumber"] for r in sales}
                       | set(self.vault.snapshot_marker().get("deletedSales", []))
                       | set(self.vault.preference("hidden_sales", [])))
@@ -396,6 +397,7 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
         return {"requests": sorted(decoded_requests, key=lambda r: r["sequence"], reverse=True),
                 "sales": sorted(decoded_sales, key=lambda r: r["sequence"], reverse=True),
                 "drafts": drafts, "draftExpiryDays": expiry_days, "confirmedQuotes": active, "quoteRecovery": recovery,
+                "quoteReadError": quote_read_error, "saleReadError": sale_error,
                 "copyError": " · ".join(filter(None, (quote_error, sale_error))), "pending": pending, "pendingCounts": pending_counts,
                 "pendingSummary": pending_summary,
                 "paired": self.credentials.get("paired") is True,

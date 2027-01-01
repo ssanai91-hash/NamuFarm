@@ -63,6 +63,14 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
         else -> null
     }
     fun displayNumber(number: String): String = runCatching { link(number)?.get("serverNumber")?.asString ?: number }.getOrDefault(number)
+    /** Read acknowledged payment dates for the dashboard only; never change a link or cursor. */
+    fun dashboardPaymentDays(orders: List<OrderEntity>): Map<String, String> = orders.mapNotNull { order ->
+        val last = link(order.orderNumber)?.getAsJsonObject("last") ?: return@mapNotNull null
+        val meta = OrderProtocol.obj(last, "metadata")
+        val paid = OrderProtocol.number(meta, "paidAt").takeIf { it > 0 }
+            ?: OrderProtocol.number(meta, "purchasedAt").takeIf { it > 0 }
+        paid?.let { order.orderNumber to OrderProtocol.orderDate(it).take(10) }
+    }.toMap()
     fun visible(orders: List<OrderEntity>): List<OrderEntity> = orders.filter { order ->
         val state = link(order.orderNumber)
         state?.get("hidden")?.asBoolean != true && state?.get("deleted")?.asBoolean != true

@@ -61,8 +61,9 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
     var confirmedDays by remember { mutableIntStateOf(listPrefs.getInt("confirmedDays", 31)
         .takeIf { saved -> CONFIRMED_PERIODS.any { it.first == saved } } ?: 31) }
     var showClosed by remember { mutableStateOf(listPrefs.getBoolean("showClosed", false)) }
-    fun chooseDays(days: Int) { confirmedDays = days; listPrefs.edit().putInt("confirmedDays", days).apply() }
-    fun chooseClosed(show: Boolean) { showClosed = show; listPrefs.edit().putBoolean("showClosed", show).apply() }
+    var dashboardPayableOnly by rememberSaveable { mutableStateOf(false) }
+    fun chooseDays(days: Int) { dashboardPayableOnly = false; confirmedDays = days; listPrefs.edit().putInt("confirmedDays", days).apply() }
+    fun chooseClosed(show: Boolean) { dashboardPayableOnly = false; showClosed = show; listPrefs.edit().putBoolean("showClosed", show).apply() }
     var result by remember { mutableStateOf<QuoteWorkflowRecord?>(null) }
     var serverResult by remember { mutableStateOf<WebQuoteRequestEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<QuoteDeleteTarget?>(null) }
@@ -70,7 +71,8 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
         if (dashboardTarget == "requests" || dashboardTarget == "quotes") {
             search = ""
             selectedTab = if (dashboardTarget == "requests") 0 else 1
-            if (dashboardTarget == "quotes") { confirmedDays = CONFIRMED_ALL; showClosed = false }
+            dashboardPayableOnly = dashboardTarget == "quotes"
+            if (dashboardPayableOnly) { confirmedDays = CONFIRMED_ALL; showClosed = false }
             onDashboardOpened()
         }
     }
@@ -102,7 +104,8 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
         catch (e: CancellationException) { throw e } catch (_: Exception) { }
     }
     val confirmed = records.filter { it.confirmedAt > 0 || it.revision > 0 }.sortedByDescending { it.confirmedAt }
-    val confirmedIds = confirmed.map { it.request.requestId }.toSet()
+    val selection = dashboardQuotes(inbox.requests, records)
+    val confirmedIds = selection.confirmedIds
     // The list already came from Room. Opening a row must never wait for a server snapshot.
     val readyRequest = editing?.takeIf { recordsReady && it.status == "신규" && it.requestId !in confirmedIds }
     LaunchedEffect(editing, recordsReady) {
@@ -116,13 +119,9 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
     LaunchedEffect(readyRequest?.requestId) {
         readyRequest?.let { onRead(it.requestId); message = null }
     }
-    // A new request whose shared delivery is reserved stays here until the seller answers '보냈나요?'.
-    fun awaitingAnswer(record: QuoteWorkflowRecord) = record.confirmationPending ||
-        (record.sharedDelivery != null && record.confirmedAt <= 0 && record.revision == 0)
-    val pending = records.filter(::awaitingAnswer).map { it.request }
-    val pendingIds = pending.map { it.requestId }.toSet()
-    val requests = (pending + inbox.requests.filter { it.status == "신규" })
-        .distinctBy { it.requestId }.filter { it.requestId !in confirmedIds }.sortedByDescending { it.sequence }
+    // The home card and the list use the same request/confirmation selection.
+    val pendingIds = selection.pendingIds
+    val requests = selection.requests
     // One list, newest first: phone-confirmed quotes by confirmation time, server-only quotes by receipt time.
     val latestById = inbox.requests.associateBy { it.requestId }
     val confirmedRows = (confirmed.map { saved ->
@@ -140,7 +139,10 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
     val confirmedCutoff = if (confirmedDays >= CONFIRMED_ALL) Long.MIN_VALUE
         else System.currentTimeMillis() - confirmedDays * 86_400_000L
     val visibleRequests = requests.filter { quoteListMatches(search, it, it.customerName, it.customerPhone) }
-    val confirmedPool = confirmedRows.filter { showClosed || it.closedState == null }.filter { row ->
+    val confirmedPool = confirmedRows.filter { row ->
+        if (dashboardPayableOnly) (row.local?.request?.requestId ?: row.remote?.requestId)?.let { it in selection.payableIds } == true
+        else showClosed || row.closedState == null
+    }.filter { row ->
         val saved = row.local
         if (saved != null) quoteListMatches(search, saved.request, saved.draft.recipient.customerName, saved.draft.phone)
         else row.remote?.let { quoteListMatches(search, it, it.customerName, it.customerPhone) } == true
@@ -156,14 +158,18 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NamuSegmented(listOf(NamuSegment("견적요청", requests.size),
                 NamuSegment("확정견적", shownConfirmed.size)), selectedTab,
-                onSelect = { selectedTab = it })
+                onSelect = { selectedTab = it; dashboardPayableOnly = false })
             OutlinedTextField(search, { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text("고객명 · 전화번호 · 접수번호", fontSize = 15.sp) },
                 trailingIcon = { if (search.isNotEmpty()) TextButton(onClick = { search = "" }) { Text("지우기") } },
                 shape = RoundedCornerShape(12.dp))
             if (selectedTab == 0 && search.isNotBlank()) Text("검색 ${visibleRequests.size}건 / 전체 ${requests.size}건",
                 fontSize = 14.sp, color = NamuColors.muted)
-            if (selectedTab == 1) ConfirmedPeriodBar(confirmedDays, ::chooseDays, shownConfirmed.size, showClosed, ::chooseClosed)
+            if (selectedTab == 1 && dashboardPayableOnly) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("입금 대기 · 전체 기간 ${shownConfirmed.size}건", Modifier.weight(1f), fontSize = 14.sp, color = NamuColors.muted)
+                TextButton(onClick = { dashboardPayableOnly = false }) { Text("전체 확정견적") }
+            }
+            if (selectedTab == 1 && !dashboardPayableOnly) ConfirmedPeriodBar(confirmedDays, ::chooseDays, shownConfirmed.size, showClosed, ::chooseClosed)
             message?.let { Text(it.text, color = if (it.isError) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.primary) }
             if (inbox.deferredCount > 0) Text("이전 암호화 요청 ${inbox.deferredCount}건은 원본 기기에서 확인해주세요.",

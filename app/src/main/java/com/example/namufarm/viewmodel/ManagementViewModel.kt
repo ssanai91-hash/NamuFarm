@@ -82,7 +82,9 @@ data class ManagementUiState(
     val inputQuantity: Int = 0,
     val inputWholesale: Int = 0,
     val inputRetail: Int = 0,
-    val dashboardOrdersReady: Boolean = false
+    val dashboardOrdersReady: Boolean = false,
+    val dashboardPaymentDays: Map<String, String> = emptyMap(),
+    val dashboardPaymentReadError: Boolean = false
 ) {
     // Adapt legacy feedback at the presentation boundary without changing save/sync outcomes.
     val feedback: NamuMessage? get() = message?.let {
@@ -253,6 +255,7 @@ class ManagementViewModel(
         val visibleResult = runCatching { syncManager.orders?.visible(allOrders) ?: allOrders }
         // A corrupt link must not resurrect locally hidden/deleted orders as active orders.
         val orders = visibleResult.getOrDefault(emptyList())
+        val paymentDays = runCatching { syncManager.orders?.dashboardPaymentDays(orders).orEmpty() }
         val blocked = syncManager.inventory.blockedInventoryWork()
 
         _uiState.update { current ->
@@ -267,6 +270,8 @@ class ManagementViewModel(
                 todayQuotes = quotes,
                 todayOrders = orders,
                 dashboardOrdersReady = visibleResult.isSuccess,
+                dashboardPaymentDays = paymentDays.getOrDefault(emptyMap()),
+                dashboardPaymentReadError = paymentDays.isFailure,
                 orderReadError = visibleResult.exceptionOrNull()?.let { "주문 연결 기록 확인 필요 · 기기 원본은 보관됩니다." },
                 orderLabels = allOrders.associate { it.orderNumber to (syncManager.orders?.displayNumber(it.orderNumber) ?: it.orderNumber) },
                 orderServerLabels = runCatching { syncManager.orders?.feedback(allOrders).orEmpty() }

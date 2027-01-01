@@ -5277,19 +5277,46 @@ class SellerWindow(MainWindow):
         if wanted == "배송 대기":
             return stage in ("입금확인", "배송준비", "송장등록")
         if wanted == "입금·완료":
-            return stage in ("입금확인", "배송준비", "송장등록", "배송완료")
+            # Android normalizes legacy 배송확인 as delivered. Count it only as
+            # paid here; the existing PC action/status rules stay unchanged.
+            return stage in ("입금확인", "배송준비", "송장등록", "배송완료", "배송확인")
         return wanted == "전체 상태" or stage == wanted
+
+    @staticmethod
+    def dashboard_sales_rows(rows):
+        """Remove literal duplicate rows only; different rows with the same ID stay visible."""
+        unique = []
+        by_number, by_sold = {}, {}
+        conflict = False
+        for row in rows:
+            number = row["metadata"]["orderNumber"]
+            same = by_number.setdefault(number, [])
+            if row in same:
+                continue
+            if same:
+                conflict = True
+            same.append(row)
+            sold = sale_number(row)
+            if sold.startswith("SOLD-"):
+                previous = by_sold.setdefault(sold, number)
+                if previous != number:
+                    conflict = True
+            unique.append(row)
+        return unique, conflict
 
     def refresh_dashboard(self):
         if not hasattr(self, "dashboard_values") or not hasattr(self, "stack") or self.stack.currentIndex() != self.PAGE_HOME:
             return
         available = bool(self.manager or getattr(self, "demo_mode", False))
         values = {key: "—" for key in self.dashboard_values}
+        sales, duplicate_orders = self.dashboard_sales_rows(self.data.get("sales", []))
         if available:
             values["requests"] = f'{sum(r.get("status", "신규") == "신규" for r in self.data.get("requests", [])):,} 건'
-            values["quotes"] = f'{sum(not r.get("paymentRegistered") for r in self.data.get("confirmedQuotes", [])):,} 건'
-            sales = self.data.get("sales", [])
-            values["shipping"] = f'{sum(self.dashboard_sale_matches(r, "배송 대기") for r in sales):,} 건'
+            if not self.data.get("quoteReadError"):
+                values["quotes"] = f'{sum(not r.get("paymentRegistered") for r in self.data.get("confirmedQuotes", [])):,} 건'
+            sales_ready = not (self.data.get("saleReadError") or duplicate_orders)
+            if sales_ready:
+                values["shipping"] = f'{sum(self.dashboard_sale_matches(r, "배송 대기") for r in sales):,} 건'
             now = datetime.now(SEOUL).date()
             today, month, incomplete = 0, 0, False
             for row in sales:
@@ -5305,7 +5332,7 @@ class SellerWindow(MainWindow):
                     today += amount
                 if now.replace(day=1) <= day <= now:
                     month += amount
-            if not incomplete:
+            if sales_ready and not incomplete:
                 values["today"], values["month"] = money(today), money(month)
             if not getattr(self, "demo_mode", False) and self.manager:
                 try:
@@ -5321,15 +5348,26 @@ class SellerWindow(MainWindow):
             status = "PC 자료를 열어주세요."
         elif self.task is not None:
             status = "동기화·작업 진행 중 · 현재 로컬 자료 기준"
-        elif self._last_storage_transfer_error or self.data.get("copyError"):
+        elif duplicate_orders:
+            status = "중복 주문 연결 확인 필요 · 배송·금액 집계 보류"
+        elif self._last_storage_transfer_error or self.data.get("copyError") or self.data.get("salesSyncConflict"):
             status = "자료 확인 필요 · 현재 로컬 자료 기준"
         else:
-            status = "로컬 자료 기준 · 최근 서버 반영: " + self.last_sync_label.text()
+            status = "로컬 자료 기준"
+        if available and not getattr(self, "demo_mode", False):
+            pending = self.data.get("pendingCounts")
+            total_pending = sum(pending.values()) if isinstance(pending, dict) else len(self.data.get("pending", []))
+            summary = self.data.get("pendingSummary") or {}
+            status += f" · 저장 확인 {summary.get('writePending', total_pending):,}건 · 결과 확인 {summary.get('resultPending', 0):,}건"
+            status += "\n최근 서버 반영: " + self.last_sync_label.text()
         self.dashboard_sync.setText(status)
+        self.dashboard_sync.setStyleSheet("color:" + ("#F49797" if duplicate_orders or self._last_storage_transfer_error or self.data.get("copyError") else "#ABB5BD") + ";font-size:16px;")
 
     def open_dashboard_item(self, key):
         if key == "requests":
+            self.request_quick_filter = "all"
             self.request_search.clear()
+            self.refresh_requests()
             self.navigate(self.PAGE_REQUESTS)
         elif key == "quotes":
             self.show_pending_quotes()
@@ -5728,9 +5766,10 @@ class SellerWindow(MainWindow):
         query = self.sale_search.text().strip().casefold()
         phone_query = query.replace("-", "").replace(" ", "")
         wanted = self.state_filter.currentText()
+        sales, duplicate_orders = self.dashboard_sales_rows(self.data.get("sales", []))
         for value, widget in self.sales_filters.items():
             count = sum(self.dashboard_sale_matches(row, value)
-                        for row in self.data.get("sales", []))
+                        for row in sales)
             widget.setText(f"{'전체' if value == '전체 상태' else value} {count:,}")
             widget.setChecked(value == wanted)
             if hasattr(self, "sale_cards") and value in ("입금확인", "배송준비", "송장등록", "배송완료"):
@@ -5738,7 +5777,7 @@ class SellerWindow(MainWindow):
 
         status_priority = {"입금확인": 0, "배송완료": 1, "구매취소": 2}
         rows = []
-        for row in self.data.get("sales", []):
+        for row in sales:
             meta = row["metadata"]
             order = row["private"]["order"]
             display_status = order_stage(row)
@@ -5777,7 +5816,9 @@ class SellerWindow(MainWindow):
         rows = rows[:self._list_limits["sale"]]
         self.sale_more.setVisible(matched_count > len(rows))
         self.sale_filter_summary.setText(
-            f"총 {matched_count:,}건 · 표시 {len(rows):,}건 · {self.sale_period.description()} · 입금확인일 기준(이전 자료는 주문일)")
+            f"총 {matched_count:,}건 · 표시 {len(rows):,}건 · {self.sale_period.description()} · 입금확인일 기준(이전 자료는 주문일)"
+            + (" · 주문 연결 중복 확인 필요" if duplicate_orders else "")
+            + (" · 일부 자료 읽기 실패" if self.data.get("saleReadError") else ""))
         self.sale_rows = rows
         self.sale_table.set_row_stripe(lambda row: (
             SALES_STAGES.get(order_stage(self.sale_rows[row]), SALES_STAGES["배송완료"])["solid"]

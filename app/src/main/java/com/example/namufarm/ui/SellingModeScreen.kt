@@ -1091,12 +1091,14 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
     //  [수정] 오늘 확정된 주문내역 목록 팝업 (1줄 압축 버전)
     if (showTodayOrdersDialog) {
-        val paidCount = uiState.todayOrders.count { orderStatusIs(it, "입금확인") }
-        val deliveredCount = uiState.todayOrders.count { orderStatusIs(it, "배송완료") }
-        val visibleOrders = uiState.todayOrders.filter { order ->
+        val orderRows = uiState.todayOrders.distinct()
+        val orderConflict = com.example.namufarm.quotemode.dashboardOrderConflict(orderRows, uiState.orderLabels)
+        val periodOrders = orderRows.filter { com.example.namufarm.quotemode.dashboardOrderInPeriod(it, dashboardPeriod, uiState.dashboardPaymentDays) }
+        val paidCount = periodOrders.count { orderStatusIs(it, "입금확인") }
+        val deliveredCount = periodOrders.count { orderStatusIs(it, "배송완료") }
+        val visibleOrders = periodOrders.filter { order ->
             (orderFilter == 0 || (orderFilter == 1 && orderStatusIs(order, "입금확인")) ||
                 (orderFilter == 2 && orderStatusIs(order, "배송완료"))) &&
-                com.example.namufarm.quotemode.dashboardOrderInPeriod(order, dashboardPeriod) &&
                 saleListMatches(orderSearch, order.orderNumber, uiState.orderLabels[order.orderNumber].orEmpty(),
                     order.customerPhone, order.receiverName, order.orderDate, OrderProtocol.trackingNumber(order.note).orEmpty())
         }
@@ -1119,8 +1121,10 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
                     )
-                    NamuSegmented(listOf(NamuSegment("전체", uiState.todayOrders.size), NamuSegment("미배송", paidCount),
+                    NamuSegmented(listOf(NamuSegment("전체", periodOrders.size), NamuSegment("미배송", paidCount),
                         NamuSegment("배송완료", deliveredCount)), orderFilter, { orderFilter = it })
+                    if (orderConflict) Text("같은 서버 주문에 연결된 자료가 여러 건입니다. 매매 동기화에서 연결을 확인하세요.", color = NamuColors.danger, fontSize = 14.sp)
+                    if (dashboardPeriod != "all" && uiState.dashboardPaymentReadError) Text("입금일 기록 확인 필요 · 기존 주문일로 표시 중", color = NamuColors.danger, fontSize = 14.sp)
                     if (dashboardPeriod != "all") Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (dashboardPeriod == "today") "오늘 입금·완료 주문" else "이번 달 입금·완료 주문",
                             Modifier.weight(1f), fontSize = 14.sp, color = NamuColors.muted)

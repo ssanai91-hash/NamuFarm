@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.namufarm.data.OrderEntity
+import com.example.namufarm.data.WebQuoteRequestEntity
 import com.example.namufarm.data.OrderProtocol
 import com.example.namufarm.quotation.AndroidQuoteWorkflowStore
 import com.example.namufarm.quotation.QuoteWorkflowRecord
@@ -36,22 +37,53 @@ private fun dashboardFormat(pattern: String) = SimpleDateFormat(pattern, Locale.
     timeZone = TimeZone.getTimeZone("Asia/Seoul")
     isLenient = false
 }
-private fun dashboardDay(order: OrderEntity): String? {
-    val day = order.orderDate.take(10)
+private fun dashboardDay(order: OrderEntity, paymentDays: Map<String, String>): String? {
+    val day = paymentDays[order.orderNumber] ?: order.orderDate.take(10)
     return day.takeIf { it.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) &&
         runCatching { dashboardFormat("yyyy-MM-dd").parse(it) != null }.getOrDefault(false) }
 }
 private fun dashboardActiveOrder(order: OrderEntity) =
     runCatching { OrderProtocol.status(order.status) in setOf("입금확인", "배송완료") }.getOrDefault(false)
 
-internal fun dashboardOrderInPeriod(order: OrderEntity, period: String): Boolean {
+internal fun dashboardOrderInPeriod(order: OrderEntity, period: String,
+                                    paymentDays: Map<String, String> = emptyMap()): Boolean {
     if (period == "all") return true
     if (!dashboardActiveOrder(order)) return false
-    val day = dashboardDay(order) ?: return false
+    val day = dashboardDay(order, paymentDays) ?: return false
     val today = dashboardFormat("yyyy-MM-dd").format(Date())
     return if (period == "today") day == today
     else period == "month" && day.startsWith(today.take(7)) && day <= today
 }
+
+/** One display-only selection for the home cards and quote list. No state changes. */
+internal data class DashboardQuoteSelection(
+    val confirmedIds: Set<String>, val pendingIds: Set<String>,
+    val requests: List<WebQuoteRequestEntity>, val payableIds: Set<String>
+)
+internal fun dashboardQuotes(requests: List<WebQuoteRequestEntity>,
+                             records: List<QuoteWorkflowRecord>): DashboardQuoteSelection {
+    val confirmed = records.filter { it.confirmedAt > 0 || it.revision > 0 }
+    val confirmedIds = confirmed.map { it.request.requestId }.toSet()
+    val pending = records.filter { it.confirmationPending ||
+        (it.sharedDelivery != null && it.confirmedAt <= 0 && it.revision == 0) }.map { it.request }
+    val pendingIds = pending.map { it.requestId }.toSet()
+    val paidIds = records.filter { it.sharedPayment?.confirmed == true }.map { it.request.requestId }.toSet()
+    val byId = requests.associateBy { it.requestId }
+    val localPayable = confirmed.filter {
+        (byId[it.request.requestId]?.status ?: it.request.status) !in CLOSED_QUOTE_STATES
+    }.map { it.request.requestId }
+    val remotePayable = requests.filter { it.status in CONFIRMED_QUOTE_STATES &&
+        it.requestId !in confirmedIds && it.requestId !in pendingIds }.map { it.requestId }
+    return DashboardQuoteSelection(confirmedIds, pendingIds,
+        (pending + requests.filter { it.status == "신규" }).distinctBy { it.requestId }
+            .filter { it.requestId !in confirmedIds }.sortedByDescending { it.sequence },
+        (localPayable + remotePayable).toSet() - paidIds)
+}
+
+/** Exact local rows only. Different local records linked to one server ID need review. */
+internal fun dashboardOrderConflict(orders: List<OrderEntity>, labels: Map<String, String>): Boolean =
+    orders.distinct().groupBy { labels[it.orderNumber]?.takeIf(String::isNotBlank) ?: it.orderNumber }
+        .values.any { it.size > 1 }
 
 @Composable
 internal fun DashboardScreen(inbox: InitialQuoteUiState, inquiry: CustomerInquiryState,
@@ -67,41 +99,33 @@ internal fun DashboardScreen(inbox: InitialQuoteUiState, inquiry: CustomerInquir
         catch (_: Exception) { null }
     }
     val recordList = records
-    val confirmedIds = recordList.orEmpty().filter { it.confirmedAt > 0 || it.revision > 0 }
-        .map { it.request.requestId }.toSet()
-    val pending = recordList.orEmpty().filter { it.confirmationPending ||
-        (it.sharedDelivery != null && it.confirmedAt <= 0 && it.revision == 0) }.map { it.request }
-    val newCount = if (inbox.dashboardCacheReady && recordList != null)
-        (pending + inbox.requests.filter { it.status == "신규" }).distinctBy { it.requestId }
-            .count { it.requestId !in confirmedIds } else null
-    val byId = inbox.requests.associateBy { it.requestId }
-    // The confirmed web-quote list is the payment queue. A locally saved direct
-    // estimate is not proof of delivery, so it is not silently added here.
-    val quoteCount = if (inbox.dashboardCacheReady && recordList != null) {
-        val paidIds = recordList.filter { it.sharedPayment?.confirmed == true }.map { it.request.requestId }.toSet()
-        val localIds = recordList.filter { (it.confirmedAt > 0 || it.revision > 0) &&
-            (byId[it.request.requestId]?.status ?: it.request.status) !in CLOSED_QUOTE_STATES &&
-            it.request.requestId !in paidIds }.map { it.request.requestId }
-        (localIds + inbox.requests.filter { it.status in CONFIRMED_QUOTE_STATES &&
-            it.requestId !in paidIds }.map { it.requestId }).distinct().size
-    } else null
-    val orderReady = management.dashboardOrdersReady && management.orderReadError == null
-    val orders = management.todayOrders
+    val quoteSelection = recordList?.let { dashboardQuotes(inbox.requests, it) }
+    val newCount = if (inbox.dashboardCacheReady) quoteSelection?.requests?.size else null
+    // Direct estimates that are only saved, not confirmed as sent, remain separate.
+    val quoteCount = if (inbox.dashboardCacheReady) quoteSelection?.payableIds?.size else null
+    val orders = management.todayOrders.distinct()
+    val duplicates = dashboardOrderConflict(orders, management.orderLabels)
+    val orderReady = management.dashboardOrdersReady && management.orderReadError == null && !duplicates
     val shippingCount = if (orderReady) orders.count {
         runCatching { OrderProtocol.status(it.status) == "입금확인" }.getOrDefault(false)
     } else null
     val activeOrders = orders.filter(::dashboardActiveOrder)
-    val amountsReady = orderReady && activeOrders.all { dashboardDay(it) != null }
-    val today = if (amountsReady) activeOrders.filter { dashboardOrderInPeriod(it, "today") }
+    val paymentDays = management.dashboardPaymentDays
+    val amountsReady = orderReady && !management.dashboardPaymentReadError &&
+        activeOrders.all { dashboardDay(it, paymentDays) != null }
+    val today = if (amountsReady) activeOrders.filter { dashboardOrderInPeriod(it, "today", paymentDays) }
         .sumOf { it.totalPrice.toLong() } else null
-    val month = if (amountsReady) activeOrders.filter { dashboardOrderInPeriod(it, "month") }
+    val month = if (amountsReady) activeOrders.filter { dashboardOrderInPeriod(it, "month", paymentDays) }
         .sumOf { it.totalPrice.toLong() } else null
     val inquiryCount = if (inquiry.dashboardLocalReady) inquiry.rows.count { it.status == "open" } else null
     val syncStatus = when {
         inbox.busy || inquiry.busy || management.orderSyncBusy -> "동기화 진행 중"
+        duplicates -> "중복 주문 연결 확인 필요 · 집계 보류"
+        management.dashboardPaymentReadError -> "입금일 기록 확인 필요 · 금액 집계 보류"
         inbox.message?.isError == true || management.lastSyncError != null || management.orderReadError != null ->
             "자료 확인 필요"
-        management.pendingSyncCount > 0 || inbox.deferredCount > 0 -> "전송·확인 대기 있음"
+        management.pendingSyncCount > 0 || inbox.deferredCount > 0 || inquiry.operations.isNotEmpty() ->
+            "전송 대기 ${management.pendingSyncCount}건 · 견적 확인 ${inbox.deferredCount}건 · 문의 확인 ${inquiry.operations.size}건"
         !inbox.dashboardCacheReady || !inquiry.dashboardLocalReady || !orderReady || recordList == null -> "로컬 자료 확인 중"
         else -> "현재 로컬 자료 기준"
     }
@@ -128,7 +152,7 @@ internal fun DashboardScreen(inbox: InitialQuoteUiState, inquiry: CustomerInquir
         DashboardAmount("오늘 입금액", won(today)) { onOpen("today") }
         DashboardAmount("이번 달 판매액", won(month)) { onOpen("month") }
         HorizontalDivider(color = NamuColors.dashboardLine)
-        Text(syncStatus, color = NamuColors.dashboardGreen, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(syncStatus, color = if (duplicates || management.dashboardPaymentReadError || inbox.message?.isError == true || management.lastSyncError != null || management.orderReadError != null) NamuColors.dashboardRed else NamuColors.dashboardGreen, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Text("최근 확인  견적 ${syncTime(inbox.lastSyncAt)} · 문의 ${syncTime(inquiry.lastSyncAt)}\n관리 ${syncTime(management.lastMasterSyncAt)}",
             color = NamuColors.dashboardMuted, fontSize = 12.sp)
         Text("입금 대기는 확정된 웹 견적 기준", color = NamuColors.dashboardMuted, fontSize = 12.sp)
