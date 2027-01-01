@@ -697,6 +697,15 @@ function deleteSale_(body) {
     targets.forEach(target=>target.positions.sort((a,b)=>b-a).forEach(row=>target.sheet.deleteRow(row)));
     SpreadsheetApp.flush();
     assert_(targets.every(target=>!namedRows_(target.sheet,20).some(r=>r[0]===body.orderNumber)),'NOT_READY');
+    // A resumed PENDING deletion may have been overtaken by later sales.
+    // Publish its tombstone with a fresh sequence so existing cursors see it.
+    if(receiptIndex>=0){
+      const props=PropertiesService.getScriptProperties();
+      const sequence=records.reduce((m,r)=>Math.max(m,Number(r.row[1])||0),
+        receipts.reduce((m,r)=>Math.max(m,Number(r[2])||0),Number(props.getProperty('SALE_SEQUENCE'))||0))+1;
+      assert_(Number.isSafeInteger(sequence),'NOT_READY');
+      props.setProperty('SALE_SEQUENCE',String(sequence));receipt[2]=sequence;
+    }
     receipt[5]='DONE';
     quoteWriteVerified_(journal,receiptRow,receipt);
     return {deleted:true,orderNumber:body.orderNumber,revision:body.revision,sequence:Number(receipt[2])};
@@ -740,12 +749,20 @@ function hiddenSaleNumbers_() {
 }
 function listSales_(body) {
   assert_(Number.isSafeInteger(body.afterSequence) && body.afterSequence>=0);
-  const hidden=hiddenSaleNumbers_();
-  const deleted=saleDeletionRows_().filter(r=>r[5]==='DONE');
-  const deletedNumbers=new Set(deleted.map(r=>r[0]));
-  const entries=saleRecords_().map(r=>r.row).filter(r=>!deletedNumbers.has(r[0])).map(row=>({sequence:Number(row[1]),row:row}));
-  deleted.forEach(r=>entries.push({sequence:Number(r[2]),deleted:true,orderNumber:r[0],revision:Number(r[1])}));
-  const rows=entries.filter(r=>r.sequence>body.afterSequence).sort((a,b)=>a.sequence-b.sequence);
+  // Capture the page from one consistent ledger view. Otherwise an update to
+  // a month already scanned can fall below the cursor from a later month.
+  const snapshot=lock_(()=>{
+    const hidden=hiddenSaleNumbers_();
+    const deleted=saleDeletionRows_().filter(r=>r[5]==='DONE');
+    const deletedNumbers=new Set(deleted.map(r=>r[0]));
+    const entries=saleRecords_().map(r=>r.row).filter(r=>!deletedNumbers.has(r[0])).map(row=>({sequence:Number(row[1]),row:row}));
+    deleted.forEach(r=>entries.push({sequence:Number(r[2]),deleted:true,orderNumber:r[0],revision:Number(r[1])}));
+    const rows=entries.filter(r=>r.sequence>body.afterSequence).sort((a,b)=>a.sequence-b.sequence);
+    assert_(rows.every((row,index)=>Number.isSafeInteger(row.sequence) && row.sequence>0 &&
+      (index===0 || row.sequence>rows[index-1].sequence)),'NOT_READY');
+    return {hidden:hidden,rows:rows.slice(0,100),hasMore:rows.length>100};
+  });
+  const hidden=snapshot.hidden,rows=snapshot.rows;
   const page=rows.slice(0,100).map(entry=>{
     if(entry.deleted)return {sequence:entry.sequence,expired:true,deleted:true,orderNumber:entry.orderNumber,revision:entry.revision};
     const r=entry.row;
@@ -754,7 +771,7 @@ function listSales_(body) {
     const personal=plain?salePersonal_(stored.personalData,meta):envelope_(stored,sellerKey_());
     assert_(saleDigest_(meta,personal,plain)===r[17],'NOT_READY');
     return Object.assign({sequence:Number(r[1]),eventId:r[18],metadata:saleMetadata_(meta),fingerprint:r[17],expired:false,hidden:hidden.has(String(r[0]))},plain?{personalData:personal}:{encryptedPersonal:personal});
-  }); return {sales:page,hasMore:rows.length>page.length};
+  }); return {sales:page,hasMore:snapshot.hasMore};
 }
 function seoulDay_(time) { return new Date(time+9*3600000).toISOString().slice(0,10); }
 function salesReport_(body) {
