@@ -323,12 +323,14 @@ function saveSale_(body) {
         assert_(meta.updatedAt>=previous.updatedAt,'CONFLICT');
         ['paidAt','deliveredAt','completedAt'].forEach(k=>{if(previous[k]>0)assert_(previous[k]===meta[k],'CONFLICT');});
       }else assert_(meta.revision===1 && ['입금확인','구매확정','주문취소'].includes(meta.status),'CONFLICT');
+      // Check that the destination can accept the first order before creating
+      // its durable source binding or advancing the sale sequence.
+      const sheet=i<0?newSaleSheet_(meta):records[i].sheet;
       const props=PropertiesService.getScriptProperties(); const seq=rows.reduce((m,r)=>Math.max(m,Number(r[1])||0),
         saleDeletionRows_().reduce((m,r)=>Math.max(m,Number(r[2])||0),Number(props.getProperty('SALE_SEQUENCE'))||0))+1;
       assert_(Number.isSafeInteger(seq),'NOT_READY'); props.setProperty('SALE_SEQUENCE',String(seq));
       const row=[meta.orderNumber,seq,meta.status,new Date(meta.purchasedAt).toISOString(),meta.completedAt?new Date(meta.completedAt).toISOString():'',meta.totalQty,meta.totalPrice,meta.taxAmount,meta.costTotal,meta.expenseTotal,meta.costConfirmed,meta.profitMode,meta.commissionBps,profit_(meta),retentionUntil_(meta),JSON.stringify(meta),JSON.stringify(stored),digest,body.eventId,meta.revision];
       reserveSaleSource_(body,records,i<0?null:records[i],true);
-      const sheet=i<0?newSaleSheet_(meta):records[i].sheet;
       const rowNumber=i<0?sheet.getLastRow()+1:records[i].index+2;
       if(rowNumber>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),Math.max(100,rowNumber-sheet.getMaxRows()));
       sheet.getRange(rowNumber,1,1,20).setNumberFormat('@').setValues([row]); SpreadsheetApp.flush();

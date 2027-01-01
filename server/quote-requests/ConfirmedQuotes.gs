@@ -266,8 +266,24 @@ function confirmedSaleGuard_(body,existing){
       body.metadata.isPrepaid===pricing.isPrepaid && body.metadata.shippingFee===pricing.shippingFee && body.metadata.taxAmount===pricing.taxAmount &&
       canonical_(body.metadata.items)===canonical_(pricing.items.map(item=>({species:item.species.trim(),quantity:item.quantity,unitPrice:item.unitPrice}))),'CONFLICT');
   }
-  if(state.payment){assert_(state.payment.orderNumber===body.metadata.orderNumber,'CONFLICT');return;}
+  if(state.payment){
+    const payment=state.payment;
+    assert_(payment.orderNumber===body.metadata.orderNumber,'CONFLICT');
+    // Existing orders keep their established date and revision contract.
+    // A first save after an acknowledged payment must match that claim.
+    if(!existing && body.metadata.items){
+      assert_(body.metadata.totalPrice+body.metadata.taxAmount===payment.amount,'CONFLICT');
+      if(body.expectedRevision!==undefined || body.quoteFingerprint!==undefined){
+        assert_(body.expectedRevision===payment.revision && body.quoteFingerprint===payment.fingerprint,'CONFLICT');
+      }
+      const paid=Date.parse(payment.confirmedAt);
+      assert_(Number.isFinite(paid) && body.metadata.paidAt>0 &&
+        seoulDay_(paid).slice(0,7)===seoulDay_(body.metadata.paidAt).slice(0,7),'CONFLICT');
+    }
+    return;
+  }
   if(existing)return;
+  assert_(!raw.expired && Date.parse(String(record.row[2]))+QUOTE_RETENTION_MS>Date.now(),'CONFLICT');
   assert_(body.expectedRevision!==undefined && body.quoteFingerprint!==undefined,'UPGRADE_REQUIRED');
   const amount=body.amount!==undefined?body.amount:body.metadata.totalPrice+body.metadata.taxAmount;
   confirmedPaymentCheck_(raw,state,Object.assign({},body,{amount:amount}));
