@@ -74,6 +74,24 @@ data class ParsedSummaryItem(
     val wholesalePrice: Int
 )
 
+private fun saleListMatches(query: String, vararg fields: String): Boolean {
+    val needle = query.trim().filterNot(Char::isWhitespace)
+    if (needle.isEmpty()) return true
+    return fields.any { field ->
+        val normalized = field.filterNot(Char::isWhitespace)
+        normalized.contains(needle, ignoreCase = true) ||
+            normalized.replace("-", "").contains(needle.replace("-", ""), ignoreCase = true)
+    }
+}
+
+@Composable
+private fun SaleListSearch(query: String, onQuery: (String) -> Unit, hint: String) {
+    OutlinedTextField(query, onQuery, modifier = Modifier.fillMaxWidth(), singleLine = true,
+        placeholder = { Text(hint, fontSize = 14.sp) },
+        trailingIcon = { if (query.isNotEmpty()) TextButton(onClick = { onQuery("") }) { Text("지우기") } },
+        shape = RoundedCornerShape(12.dp))
+}
+
 @Composable
 private fun PendingSyncDialog(
     state: ManagementUiState,
@@ -296,6 +314,9 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
     var showTodayQuotesDialog by remember { mutableStateOf(false) }
     var showTodayOrdersDialog by remember { mutableStateOf(false) }
+    var savedQuoteSearch by rememberSaveable { mutableStateOf("") }
+    var orderSearch by rememberSaveable { mutableStateOf("") }
+    var quoteToConfirmPayment by remember { mutableStateOf<QuoteEntity?>(null) }
     var showQuoteDetailDialog by remember { mutableStateOf(false) }
     var showQuickQuoteDialog by remember { mutableStateOf(false) }
 
@@ -332,17 +353,6 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         }
     }
 
-    LaunchedEffect(showTodayQuotesDialog, uiState.todayQuotes.size) {
-        if (showTodayQuotesDialog && uiState.todayQuotes.isEmpty()) {
-            showTodayQuotesDialog = false
-        }
-    }
-
-    LaunchedEffect(showTodayOrdersDialog, uiState.todayOrders.size) {
-        if (showTodayOrdersDialog && uiState.todayOrders.isEmpty()) {
-            showTodayOrdersDialog = false
-        }
-    }
 
     Scaffold(
         topBar = {
@@ -382,15 +392,16 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         Column(Modifier.fillMaxSize().padding(padding)) {
             Surface(color = NamuColors.surface) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("오늘 견적 ${uiState.todayQuotes.size}" to {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("저장 견적\n${uiState.todayQuotes.size}건" to {
                             viewModel.loadTodayData(); showTodayQuotesDialog = true
-                        }, "오늘 주문 ${uiState.todayOrders.size}" to {
+                        }, "신규 견적" to { viewModel.resetInput(); showQuickQuoteDialog = true },
+                            "주문 내역\n${uiState.todayOrders.size}건" to {
                             viewModel.loadTodayData(); showTodayOrdersDialog = true
-                        }, "수기 견적" to { viewModel.resetInput(); showQuickQuoteDialog = true }).forEach { (label, action) ->
-                            OutlinedButton(onClick = action, modifier = Modifier.heightIn(min = 36.dp),
-                                shape = RoundedCornerShape(20.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                                Text(label, fontSize = 15.sp)
+                        }).forEach { (label, action) ->
+                            OutlinedButton(onClick = action, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
+                                Text(label, fontSize = 15.sp, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -886,8 +897,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
     //  [수정] 오늘 저장된 견적서 목록 팝업 (초경량 1줄 리스트)
     if (showTodayQuotesDialog) {
-        val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.KOREA)
-            .format(java.util.Date())
+        val visibleQuotes = uiState.todayQuotes.filter { saleListMatches(savedQuoteSearch, it.quoteNumber, it.customerPhone, it.saveDate) }
 
         Dialog(
             onDismissRequest = { showTodayQuotesDialog = false },
@@ -900,20 +910,21 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "${todayDate}_총 견적서",
+                        text = "저장 견적 · ${visibleQuotes.size}건",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = NamuColors.primary,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-
+                    SaleListSearch(savedQuoteSearch, { savedQuoteSearch = it }, "견적번호 · 전화번호 · 날짜")
+                    Spacer(modifier = Modifier.height(8.dp))
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(uiState.todayQuotes) { quote ->
+                        if (visibleQuotes.isEmpty()) item { NamuEmptyState(if (savedQuoteSearch.isBlank()) "저장 견적이 없습니다." else "검색 결과가 없습니다.") }
+                        items(visibleQuotes, key = { it.quoteNumber }) { quote ->
                             Card(
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     selectedQuote = quote
@@ -1058,8 +1069,8 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
     //  [수정] 오늘 확정된 주문내역 목록 팝업 (1줄 압축 버전)
     if (showTodayOrdersDialog) {
-        val todayDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.KOREA)
-            .format(java.util.Date())
+        val visibleOrders = uiState.todayOrders.filter { saleListMatches(orderSearch, it.orderNumber,
+            uiState.orderLabels[it.orderNumber].orEmpty(), it.customerPhone, it.receiverName, it.orderDate) }
 
         Dialog(
             onDismissRequest = { showTodayOrdersDialog = false },
@@ -1072,20 +1083,21 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "${todayDate}_주문내역",
+                        text = "주문 내역 · ${visibleOrders.size}건",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = NamuColors.primary,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-
+                    SaleListSearch(orderSearch, { orderSearch = it }, "주문번호 · 전화번호 · 수하인 · 날짜")
+                    Spacer(modifier = Modifier.height(8.dp))
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(uiState.todayOrders) { order ->
+                        if (visibleOrders.isEmpty()) item { NamuEmptyState(if (orderSearch.isBlank()) "주문 내역이 없습니다." else "검색 결과가 없습니다.") }
+                        items(visibleOrders, key = { it.orderNumber }) { order ->
                             Card(
                                 border = BorderStroke(1.dp, namuTone(0xFFE0E0E0)),
                                 colors = CardDefaults.cardColors(NamuColors.surface),
@@ -1363,9 +1375,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     ) {
                         Button(
                             onClick = {
-                                viewModel.convertQuoteToOrder(quote, context)
-                                showQuoteDetailDialog = false
-                                showTodayOrdersDialog = true
+                                quoteToConfirmPayment = quote
                             },
                             modifier = Modifier.weight(1f).height(46.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = NamuColors.primary),
@@ -1696,6 +1706,21 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                 }
             }
         }
+    }
+
+    quoteToConfirmPayment?.let { quote ->
+        AlertDialog(onDismissRequest = { quoteToConfirmPayment = null },
+            title = { Text("입금확인") },
+            text = { Text("실제 입금된 금액 ${String.format("%,d", quote.totalPrice)}원을 확인했나요?\n확인하면 이 견적을 주문으로 전환합니다.") },
+            confirmButton = { TextButton(onClick = {
+                quoteToConfirmPayment = null
+                viewModel.convertQuoteToOrder(quote, context)
+                showQuoteDetailDialog = false
+                showTodayQuotesDialog = false
+                orderSearch = ""
+                showTodayOrdersDialog = true
+            }) { Text("입금확인") } },
+            dismissButton = { TextButton(onClick = { quoteToConfirmPayment = null }) { Text("취소") } })
     }
 
     if (showDeleteQuoteConfirm && quoteToDelete != null) {
