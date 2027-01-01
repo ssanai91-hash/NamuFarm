@@ -46,6 +46,33 @@ internal object OrderProtocol {
         "주문취소", "구매취소" -> "구매취소"
         else -> error("주문 상태를 확인해주세요: $value")
     }
+    // Shared desktop/server storage convention: the customer memo is retained.
+    private const val TRACKING_PREFIX = "[로젠택배 송장] "
+    private val noteSeparators = Regex("""\r\n|[\r\n\u0085\u2028\u2029]""")
+    fun trackingMarkers(note: String): List<String> = note.split(noteSeparators)
+        .filter { it.startsWith(TRACKING_PREFIX) }.map { it.removePrefix(TRACKING_PREFIX) }
+    fun trackingNumber(note: String): String? = trackingMarkers(note).singleOrNull()?.takeIf { it.matches(Regex("[0-9]{11}")) }
+    fun deliveryMemo(note: String): String = if (trackingMarkers(note).isEmpty()) note
+        else note.split(noteSeparators).filterNot { it.startsWith(TRACKING_PREFIX) }.joinToString("\n")
+    fun memoPreservingTracking(memo: String, original: String): String {
+        check(trackingMarkers(memo).isEmpty()) { "송장번호는 주문 상세에서 등록해주세요." }
+        val markers = trackingMarkers(original)
+        if (markers.isEmpty()) return memo
+        if (memo == deliveryMemo(original)) return original
+        return listOf(memo).filter { it.isNotEmpty() }.plus(markers.map { TRACKING_PREFIX + it }).joinToString("\n")
+    }
+    fun noteWithTracking(note: String, number: String): String {
+        check(number.matches(Regex("[0-9]{11}"))) { "로젠 송장번호는 숫자 11자리입니다." }
+        val markers = trackingMarkers(note)
+        check(markers.size <= 1 && (markers.isEmpty() || trackingNumber(note) != null)) {
+            "기존 송장 기록이 비정상입니다. 나피에서 기존 기록을 확인해주세요."
+        }
+        if (markers.singleOrNull() == number) return note
+        if (markers.isEmpty()) return note + (if (note.isEmpty() || noteSeparators.containsMatchIn(note.takeLast(1))) "" else "\n") + TRACKING_PREFIX + number
+        val match = checkNotNull(Regex("""(^|\r\n|[\r\n\u0085\u2028\u2029])\[로젠택배 송장\] [^\r\n\u0085\u2028\u2029]*""").find(note))
+        return note.replaceRange(match.range, match.groupValues[1] + TRACKING_PREFIX + number)
+    }
+
     private fun canonical(value: JsonElement): String = when {
         value.isJsonNull -> "null"
         value.isJsonObject -> value.asJsonObject.keySet().sorted().joinToString(",", "{", "}") {

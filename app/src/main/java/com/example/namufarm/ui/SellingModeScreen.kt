@@ -46,6 +46,7 @@ import com.example.namufarm.viewmodel.ManagementViewModel
 import androidx.compose.material.icons.filled.Delete
 import com.example.namufarm.data.QuoteEntity
 import com.example.namufarm.data.OrderEntity
+import com.example.namufarm.data.OrderProtocol
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -74,13 +75,16 @@ data class ParsedSummaryItem(
     val wholesalePrice: Int
 )
 
+private fun orderStatusIs(order: OrderEntity, status: String): Boolean =
+    runCatching { OrderProtocol.status(order.status) == status }.getOrDefault(false)
+
 private fun saleListMatches(query: String, vararg fields: String): Boolean {
     val needle = query.trim().filterNot(Char::isWhitespace)
     if (needle.isEmpty()) return true
     return fields.any { field ->
         val normalized = field.filterNot(Char::isWhitespace)
         normalized.contains(needle, ignoreCase = true) ||
-            normalized.replace("-", "").contains(needle.replace("-", ""), ignoreCase = true)
+            (needle.replace("-", "").isNotEmpty() && normalized.replace("-", "").contains(needle.replace("-", ""), ignoreCase = true))
     }
 }
 
@@ -316,6 +320,10 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
     var showTodayOrdersDialog by remember { mutableStateOf(false) }
     var savedQuoteSearch by rememberSaveable { mutableStateOf("") }
     var orderSearch by rememberSaveable { mutableStateOf("") }
+    var orderFilter by rememberSaveable { mutableIntStateOf(0) }
+    var trackingTarget by remember { mutableStateOf<OrderEntity?>(null) }
+    var trackingInput by rememberSaveable { mutableStateOf("") }
+    var deliveryTarget by remember { mutableStateOf<OrderEntity?>(null) }
     var quoteToConfirmPayment by remember { mutableStateOf<QuoteEntity?>(null) }
     var showQuoteDetailDialog by remember { mutableStateOf(false) }
     var showQuickQuoteDialog by remember { mutableStateOf(false) }
@@ -924,7 +932,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (visibleQuotes.isEmpty()) item { NamuEmptyState(if (savedQuoteSearch.isBlank()) "저장 견적이 없습니다." else "검색 결과가 없습니다.") }
-                        items(visibleQuotes, key = { it.quoteNumber }) { quote ->
+                        items(visibleQuotes) { quote ->
                             Card(
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     selectedQuote = quote
@@ -1069,8 +1077,14 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
     //  [수정] 오늘 확정된 주문내역 목록 팝업 (1줄 압축 버전)
     if (showTodayOrdersDialog) {
-        val visibleOrders = uiState.todayOrders.filter { saleListMatches(orderSearch, it.orderNumber,
-            uiState.orderLabels[it.orderNumber].orEmpty(), it.customerPhone, it.receiverName, it.orderDate) }
+        val paidCount = uiState.todayOrders.count { orderStatusIs(it, "입금확인") }
+        val deliveredCount = uiState.todayOrders.count { orderStatusIs(it, "배송완료") }
+        val visibleOrders = uiState.todayOrders.filter { order ->
+            (orderFilter == 0 || (orderFilter == 1 && orderStatusIs(order, "입금확인")) ||
+                (orderFilter == 2 && orderStatusIs(order, "배송완료"))) &&
+                saleListMatches(orderSearch, order.orderNumber, uiState.orderLabels[order.orderNumber].orEmpty(),
+                    order.customerPhone, order.receiverName, order.orderDate, OrderProtocol.trackingNumber(order.note).orEmpty())
+        }
 
         Dialog(
             onDismissRequest = { showTodayOrdersDialog = false },
@@ -1090,14 +1104,16 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
                     )
-                    SaleListSearch(orderSearch, { orderSearch = it }, "주문번호 · 전화번호 · 수하인 · 날짜")
+                    NamuSegmented(listOf(NamuSegment("전체", uiState.todayOrders.size), NamuSegment("미배송", paidCount),
+                        NamuSegment("배송완료", deliveredCount)), orderFilter, { orderFilter = it })
+                    SaleListSearch(orderSearch, { orderSearch = it }, "주문번호 · 전화번호 · 송장번호")
                     Spacer(modifier = Modifier.height(8.dp))
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (visibleOrders.isEmpty()) item { NamuEmptyState(if (orderSearch.isBlank()) "주문 내역이 없습니다." else "검색 결과가 없습니다.") }
-                        items(visibleOrders, key = { it.orderNumber }) { order ->
+                        if (visibleOrders.isEmpty()) item { NamuEmptyState(if (orderSearch.isNotBlank()) "검색 결과가 없습니다." else "해당 상태의 주문이 없습니다.") }
+                        items(visibleOrders) { order ->
                             Card(
                                 border = BorderStroke(1.dp, namuTone(0xFFE0E0E0)),
                                 colors = CardDefaults.cardColors(NamuColors.surface),
@@ -1164,6 +1180,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
                                     Spacer(modifier = Modifier.height(8.dp))
 
+                                    OrderProtocol.trackingNumber(order.note)?.let { Text("로젠 $it", fontSize = 14.sp, color = NamuColors.primary) }
                                     // 3열: 묘목 정보 (한 줄로 압축!)
                                     val summaryLines =
                                         order.itemSummary.split("\n").filter { it.isNotBlank() }
@@ -1438,6 +1455,9 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
     //  [수정] 주문서 상세 다이얼로그 (배송비 표시 추가)
     if (showOrderDetailDialog && selectedOrder != null) {
         val order = uiState.todayOrders.firstOrNull { it.orderNumber == selectedOrder!!.orderNumber } ?: selectedOrder!!
+        val tracking = OrderProtocol.trackingNumber(order.note)
+        val invalidTracking = tracking == null && OrderProtocol.trackingMarkers(order.note).isNotEmpty()
+        val canDispatch = orderStatusIs(order, "입금확인") && uiState.orderServerLabels[order.orderNumber] == "서버 반영 확인" && !uiState.orderSyncBusy
         Dialog(
             onDismissRequest = { showOrderDetailDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1671,7 +1691,20 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(if (invalidTracking) "송장 기록 확인 필요" else "로젠 송장: ${tracking ?: "미등록"}",
+                        fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        color = if (invalidTracking) NamuColors.danger else NamuColors.text)
+                    if (orderStatusIs(order, "입금확인")) {
+                        if (!canDispatch) Text("서버 반영 확인 후 송장 등록·배송완료가 가능합니다.", fontSize = 14.sp, color = NamuColors.muted)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NamuSecondaryButton(if (tracking == null) "송장 등록" else "송장 수정", {
+                                trackingInput = tracking.orEmpty(); trackingTarget = order
+                            }, Modifier.weight(1f), canDispatch && !invalidTracking)
+                            NamuPrimaryButton("배송완료", { deliveryTarget = order }, Modifier.weight(1f), canDispatch && !invalidTracking)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1679,6 +1712,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     ) {
                         Button(
                             onClick = {
+                                selectedOrder = order
                                 viewModel.clearJusoResults()
                                 showAddressSearch = true
                             },
@@ -1708,6 +1742,27 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         }
     }
 
+    trackingTarget?.let { order ->
+        val number = trackingInput.filterNot { it == '-' || it.isWhitespace() }
+        AlertDialog(onDismissRequest = { trackingTarget = null }, title = { Text("로젠 송장번호") },
+            text = { OutlinedTextField(trackingInput, { trackingInput = it }, singleLine = true,
+                label = { Text("숫자 11자리") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) },
+            confirmButton = { TextButton(enabled = number.matches(Regex("[0-9]{11}")), onClick = {
+                viewModel.registerOrderTracking(order, number); trackingTarget = null
+            }) { Text("기기에 저장") } },
+            dismissButton = { TextButton(onClick = { trackingTarget = null }) { Text("취소") } })
+    }
+    deliveryTarget?.let { order ->
+        AlertDialog(onDismissRequest = { deliveryTarget = null }, title = { Text("배송완료 확인") },
+            text = { Text(if (OrderProtocol.trackingNumber(order.note) == null)
+                "송장이 등록되지 않았습니다. 직접 전달 등 실제 배송완료를 확인했나요?"
+                else "실제 배송완료를 확인했나요? 기기에 저장한 뒤 매매 동기화가 필요합니다.") },
+            confirmButton = { TextButton(onClick = {
+                viewModel.updateOrderStatus(order, "배송완료"); deliveryTarget = null
+            }) { Text("배송완료") } },
+            dismissButton = { TextButton(onClick = { deliveryTarget = null }) { Text("취소") } })
+    }
+
     quoteToConfirmPayment?.let { quote ->
         AlertDialog(onDismissRequest = { quoteToConfirmPayment = null },
             title = { Text("입금확인") },
@@ -1718,6 +1773,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                 showQuoteDetailDialog = false
                 showTodayQuotesDialog = false
                 orderSearch = ""
+                orderFilter = 0
                 showTodayOrdersDialog = true
             }) { Text("입금확인") } },
             dismissButton = { TextButton(onClick = { quoteToConfirmPayment = null }) { Text("취소") } })
@@ -1947,14 +2003,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     note = note
                 )
 
-                selectedOrder = currentOrder.copy(
-                    receiverName = receiverName,
-                    zipNo = zipNo,
-                    roadAddress = roadAddr,
-                    detailAddress = detailAddr,
-                    note = note
-                )
-
+                // Do not display unconfirmed changes as saved; the refreshed Room row supplies the detail.
                 viewModel.clearJusoResults()
                 showAddressSearch = false
             },
@@ -2413,7 +2462,7 @@ fun AddressSearchDialog(
         selectedJuso = null
         detailAddress = targetOrder.detailAddress
         receiverName = targetOrder.receiverName
-        note = targetOrder.note
+        note = OrderProtocol.deliveryMemo(targetOrder.note)
         mViewModel.clearJusoResults()
     }
 

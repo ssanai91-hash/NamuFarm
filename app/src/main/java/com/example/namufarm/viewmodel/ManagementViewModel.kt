@@ -669,7 +669,12 @@ class ManagementViewModel(
                 val engine = checkNotNull(syncManager.orders)
                 engine.localChange {
                     val current = dao.findOrdersByNumber(order.orderNumber).singleOrNull() ?: error("현재 주문을 다시 확인해주세요.")
-                    val next = current.copy(status = OrderProtocol.status(newStatus))
+                    val targetStatus = OrderProtocol.status(newStatus)
+                    if (targetStatus == "배송완료") {
+                        check(current == order && OrderProtocol.status(current.status) == "입금확인") { "주문이 바뀌었습니다. 다시 확인해주세요." }
+                        check(engine.feedback(listOf(current))[current.orderNumber] == "서버 반영 확인") { "먼저 매매 동기화에서 서버 반영을 확인해주세요." }
+                    }
+                    val next = current.copy(status = targetStatus)
                     if (current != next) {
                         engine.enqueueChange(current, next, "status", System.currentTimeMillis())
                         dao.updateOrder(next)
@@ -1052,8 +1057,9 @@ class ManagementViewModel(
                 val engine = checkNotNull(syncManager.orders)
                 engine.localChange {
                     val current = dao.findOrdersByNumber(order.orderNumber).singleOrNull() ?: error("현재 주문을 다시 확인해주세요.")
+                    check(current == order) { "배송정보가 바뀌었습니다. 주문을 다시 열어주세요." }
                     val next = current.copy(receiverName = receiverName, zipNo = zipNo, roadAddress = roadAddress,
-                        detailAddress = detailAddress, note = note)
+                        detailAddress = detailAddress, note = OrderProtocol.memoPreservingTracking(note, current.note))
                     if (current != next) {
                         engine.enqueueChange(current, next, "delivery", System.currentTimeMillis())
                         dao.updateOrder(next)
@@ -1063,6 +1069,30 @@ class ManagementViewModel(
                 _uiState.update { it.copy(message = "기기 배송정보 저장 · 서버 반영 대기. 매매 동기화로 확인해주세요.") }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { _uiState.update { it.copy(message = e.message ?: "배송정보와 전송 대기를 보관합니다.") } }
+        }
+    }
+
+    fun registerOrderTracking(order: OrderEntity, number: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val engine = checkNotNull(syncManager.orders)
+                engine.localChange {
+                    val current = dao.findOrdersByNumber(order.orderNumber).singleOrNull() ?: error("현재 주문을 다시 확인해주세요.")
+                    check(current == order && OrderProtocol.status(current.status) == "입금확인") { "입금확인 주문을 다시 확인해주세요." }
+                    check(engine.feedback(listOf(current))[current.orderNumber] == "서버 반영 확인") { "먼저 매매 동기화에서 서버 반영을 확인해주세요." }
+                    check(dao.getTodayOrders().none { it.orderNumber != current.orderNumber && number in OrderProtocol.trackingMarkers(it.note) }) {
+                        "기기 내 다른 주문에 이미 등록된 송장번호입니다."
+                    }
+                    val next = current.copy(note = OrderProtocol.noteWithTracking(current.note, number))
+                    if (current != next) {
+                        engine.enqueueChange(current, next, "delivery", System.currentTimeMillis())
+                        dao.updateOrder(next)
+                    }
+                }
+                refreshLocalState()
+                _uiState.update { it.copy(message = "기기 송장 저장 · 매매 동기화로 서버 반영을 확인해주세요.") }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _uiState.update { it.copy(message = e.message ?: "송장과 전송 대기를 보관합니다.") } }
         }
     }
 
