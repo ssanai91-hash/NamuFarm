@@ -50,8 +50,8 @@ function setupCustomerInquiries() {
 function customerInquiryReady_() {
   try {
     if(PropertiesService.getScriptProperties().getProperty('INQUIRY_SETUP')!=='1')return false;
-    const years=Object.keys(inquiryBooks_()).sort();if(!years.length)return false;
-    inquirySheet_(years[years.length-1],false);return true;
+    const year=seoulDay_(Date.now()).slice(0,4);
+    inquirySheet_(year,false);return true;
   } catch(_){return false;}
 }
 function inquiryRecords_() {
