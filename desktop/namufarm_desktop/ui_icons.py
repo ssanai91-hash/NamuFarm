@@ -44,7 +44,7 @@ MATERIAL_SVGS = {
 
 
 @lru_cache(maxsize=96)
-def ui_icon(name, color="#24313A"):
+def ui_icon(name, color="#CDD8D0"):
     if name in MATERIAL_SVGS:
         svg = MATERIAL_SVGS[name].replace('<svg ', f'<svg fill="{color}" ', 1)
     else:
@@ -66,6 +66,6 @@ def ui_icon(name, color="#24313A"):
     return icon
 
 
-def set_button_icon(button, name, color="#24313A", size=18):
+def set_button_icon(button, name, color="#CDD8D0", size=18):
     button.setIcon(ui_icon(name, color))
     button.setIconSize(QSize(size, size))

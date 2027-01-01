@@ -89,8 +89,8 @@ class AddressSearchDialog(QDialog):
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setObjectName("addressSearchDialog")
-        self.setStyleSheet("QDialog#addressSearchDialog{background:#ffffff;border:2px solid #315c47;}"
-                           "QDialog#addressSearchDialog QLabel{color:#193c32;font-size:15px;}"
+        self.setStyleSheet("QDialog#addressSearchDialog{background:#15171A;border:2px solid #66747F;}"
+                           "QDialog#addressSearchDialog QLabel{color:#E8EBED;font-size:15px;}"
                            "QDialog#addressSearchDialog QPushButton{min-height:30px;font-size:14px;padding:0 10px;}")
         self.browser = QWebEngineView(self)
         self.browser.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)

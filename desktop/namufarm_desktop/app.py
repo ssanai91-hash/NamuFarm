@@ -25,7 +25,7 @@ from .errors import ConflictError, UserError
 from .delivery_recovery import DeliveryRecoveryTools
 from .service import Manager
 from .store import Vault
-from .ui_theme import DataTable, StatusMessage, align_table, workspace_style, work_window_header, set_button_tier
+from .ui_theme import DataTable, StatusMessage, align_table, workspace_style, work_window_header, set_button_tier, apply_dark_palette, TOKENS
 from .ui_icons import set_button_icon
 from .report_excel import write_sales_report
 
@@ -269,7 +269,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(root)
         top = QHBoxLayout()
         title = QLabel("나무팜  |  PC 관리")
-        title.setStyleSheet("font-size:24px;font-weight:700;color:#205844")
+        title.setStyleSheet(f"font-size:22px;font-weight:700;color:{TOKENS['primary']}")
         top.addWidget(title)
         top.addStretch()
         self.sync_button = QPushButton("가져오기")
@@ -323,7 +323,7 @@ class MainWindow(QMainWindow):
             if self.message.objectName() == "serverLogText":
                 self.message.setStyleSheet("")
             else:
-                self.message.setStyleSheet("color:#a33827;font-weight:600")
+                self.message.setStyleSheet(f"color:{TOKENS['danger']};font-weight:600")
         else:
             if on_success:
                 on_success(value)
@@ -1194,6 +1194,7 @@ def main():
     app.setApplicationName("NamuFarmDesktop")
     app.setOrganizationName("NamuFarm")
     app.setStyle("Fusion")
+    apply_dark_palette(app)
     app.setStyleSheet(workspace_style())
     from .workspace import SellerWindow
     window = SellerWindow()

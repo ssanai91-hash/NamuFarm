@@ -11,7 +11,7 @@ from .nursery import INITIALS, NurseryStore, initial
 from .species_purposes import (PURPOSES, category_error, format_category, matches_purpose, parse_category,
                                suggest_purpose_labels)
 from .ui_theme import TOKENS, work_window_header, set_button_tier
-from .visuals import CONCEPTS, concept_icon, farm_avatar, species_icon
+from .visuals import concept_icon, farm_avatar, species_icon
 
 # English initials follow how the letter is read in Korean (JB → 제이 → ㅈ), as in the Android app.
 _LATIN_INITIALS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ㅇㅂㅅㄷㅇㅇㅈㅇㅇㅈㅋㅇㅇㅇㅇㅍㅋㅇㅇㅌㅇㅂㄷㅇㅇㅈ"))
@@ -40,7 +40,7 @@ class DigitalClock(QLCDNumber):
         self.setSegmentStyle(QLCDNumber.SegmentStyle.Flat)
         self.setFrameShape(QLCDNumber.Shape.NoFrame)
         self.setMinimumHeight(48)
-        self.setStyleSheet('color:#ffdc78;background:#153b2b;border-radius:6px;')
+        self.setStyleSheet('color:#ffdc78;background:#101215;border-radius:6px;')
         self.setText('00:00:00')
 
     def setText(self, text):
@@ -458,14 +458,14 @@ class NurseryPage(QWidget):
         mode_group.setExclusive(True)
         self.stock_mode_buttons = {}
         for value, title, word in (('farm', '농원별', '농원'), ('species', '묘목별', '묘목')):
-            background, ink, _ = CONCEPTS[word]
+            background, ink = TOKENS['paid-bg'], TOKENS['paid-fg']
             btn = QPushButton(title)
             btn.setCheckable(True)
             btn.setChecked(value == self.stock_mode)
             btn.setIcon(concept_icon(word, 24))
             btn.setIconSize(QSize(24, 24))
-            btn.setStyleSheet('QPushButton{min-height:40px;font-weight:700;border:1px solid #C9D4CE;border-radius:10px;'
-                              f'background:#FFFFFF;}}QPushButton:checked{{background:{background};color:{ink};border:2px solid {ink};}}')
+            btn.setStyleSheet('QPushButton{min-height:40px;font-weight:700;border:1px solid #66747F;border-radius:10px;'
+                              f'background:#202328;}}QPushButton:checked{{background:{background};color:{ink};border:2px solid {ink};}}')
             btn.clicked.connect(lambda checked=False, v=value: self.choose_stock_mode(v))
             mode_group.addButton(btn)
             modes.addWidget(btn, 1)
@@ -489,8 +489,8 @@ class NurseryPage(QWidget):
         left.addLayout(grid)
         # 20주 이하 남은 재고 (전체 농원 기준). 누르면 목록, 고르면 그 농원 재고로 이동.
         self.stock_low = QPushButton('')
-        self.stock_low.setStyleSheet('QPushButton{color:#9A2A22;font-weight:700;background:#FBE9E7;'
-                                     'border:1px solid #E7B4AE;border-radius:8px;min-height:32px;}')
+        self.stock_low.setStyleSheet('QPushButton{color:#F19B94;font-weight:700;background:#41292B;'
+                                     'border:1px solid #915D60;border-radius:8px;min-height:32px;}')
         self.stock_low.clicked.connect(self.show_low_stock)
         self.stock_low.hide()
         left.addWidget(self.stock_low)
@@ -568,7 +568,7 @@ class NurseryPage(QWidget):
         fill_table(grid, [(farm, plant, f'{total:,}주') for farm, plant, total, _ in items])
         for index, (farm, plant, total, _) in enumerate(items):
             grid.item(index, 0).setIcon(farm_avatar(farm, 24))
-            grid.item(index, 2).setForeground(QColor('#9A2A22'))
+            grid.item(index, 2).setForeground(QColor('#F19B94'))
         box.addWidget(grid, 1)
         def open_farm(*_):
             index = grid.currentRow()
@@ -633,16 +633,16 @@ class NurseryPage(QWidget):
                 item = QListWidgetItem(f"{name}\n{detail}")
                 item.setIcon(farm_avatar(name, 32) if by_farm else species_icon(name, record.get('category', ''), 32))
                 if low:
-                    item.setForeground(QColor('#9A2A22'))
+                    item.setForeground(QColor('#F19B94'))
                 elif not count:
-                    item.setForeground(QColor('#7B8A83'))
+                    item.setForeground(QColor('#ABB5BD'))
                 self.stock_list.addItem(item)
                 if key == self.stock_key:
                     current = index
             if not self.stock_entries and entries:
                 hint = QListWidgetItem('이 초성에는 재고가 없어요')
                 hint.setFlags(Qt.ItemFlag.NoItemFlags)
-                hint.setForeground(QColor('#7B8A83'))
+                hint.setForeground(QColor('#ABB5BD'))
                 self.stock_list.addItem(hint)
             if current < 0:
                 self.stock_key = None
@@ -670,7 +670,7 @@ class NurseryPage(QWidget):
             # Only initials with stock look active; the others stay clickable (first entry) but faint.
             has_stock = any(k in stocked_keys and stock_initial(r[name_key]) == title for k, r in source.items())
             btn.setStyleSheet('QPushButton{padding-left:2px;padding-right:2px;}' +
-                              ('' if has_stock or title == self.stock_initial else 'QPushButton{color:#B3BCB7;}'))
+                              ('' if has_stock or title == self.stock_initial else 'QPushButton{color:#77818A;}'))
         self.filter_stock()
 
     def filter_stock(self, *_):
@@ -717,7 +717,7 @@ class NurseryPage(QWidget):
             if self.stock_table.item(index, 1):
                 self.stock_table.item(index, 1).setIcon(species_icon(plant.get('speciesName', ''), plant.get('category', ''), 24))
             if r['quantity'] <= 20 and self.stock_table.item(index, 6):
-                self.stock_table.item(index, 6).setForeground(QColor('#9A2A22'))
+                self.stock_table.item(index, 6).setForeground(QColor('#F19B94'))
         self.stock_table.clearSelection()
         self.stock_table.setCurrentCell(-1, -1)
         self.update_controls()

@@ -145,6 +145,7 @@ def polish_table(widget):
     widget.setShowGrid(False)
     widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     widget.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    widget.horizontalHeader().setFixedHeight(48 if large else 44)
     if widget.property("visibleItemRows"):
         size_table_to_rows(widget, int(widget.property("visibleItemRows")))
 
@@ -650,7 +651,7 @@ class QuotePagePreview(QLabel):
         self.page_image = QImage()
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setContentsMargins(8, 8, 8, 8)
-        self.setStyleSheet("background:#dfe3df;border:0;")
+        self.setStyleSheet("background:#101215;border:0;")
         self.setMinimumSize(0, 0)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
 
@@ -775,6 +776,8 @@ def print_document(parent, html, filename):
     dialog.resize(990, 840)
     layout = QVBoxLayout(dialog)
     view = QTextBrowser()
+    # Document preview is paper, regardless of workspace colour.
+    view.setStyleSheet('QTextBrowser{background:#FFFFFF;color:#222222;}')
     view.setHtml(html)
     layout.addWidget(view)
     row = QHBoxLayout()
@@ -1306,7 +1309,7 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
 
         self.workbench_icons = []
 
-        def workbench_icon(name, size=28, color="#193c32"):
+        def workbench_icon(name, size=28, color="#B9DCC4"):
             icon = QLabel()
             icon.setObjectName("workbenchIcon")
             icon.setProperty("iconName", name)
@@ -1380,7 +1383,7 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
         formal_row = QHBoxLayout(self.workbench_formal_banner)
         formal_row.setContentsMargins(8, 8, 8, 8)
         formal_row.setSpacing(6)
-        formal_row.addWidget(workbench_icon("document", 18, "#79521a" if formal else "#52645c"))
+        formal_row.addWidget(workbench_icon("document", 18, "#F1CD8D" if formal else "#ABB5BD"))
         formal_row.addWidget(label("판매자 직접 작성" if self.manual_quote else
                                   "공식 견적서 요청" if formal else "공식 견적서 미요청", "workbenchFormalText"))
         self.customer_values = {}
@@ -1590,7 +1593,7 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
         self.workbench_original_area = QFrame()
         self.workbench_original_area.setObjectName("workbenchOriginalRequest")
         self.workbench_original_area.setStyleSheet(
-            "QFrame#workbenchOriginalRequest{background:#f7faf8;border:1px solid #b8c9bf;border-radius:6px;}")
+            "QFrame#workbenchOriginalRequest{background:#222F29;border:1px solid #4E725C;border-radius:6px;}")
         original = QVBoxLayout(self.workbench_original_area)
         original.setContentsMargins(10, 6, 10, 6)
         original.setSpacing(4)
@@ -1635,7 +1638,7 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
         if self.items_only:
             self.save_working_button.setToolTip("수정 내용을 이 PC에만 임시저장합니다. 서버 반영은 ‘수정 저장’을 눌러주세요.")
         self.save_working_button.setEnabled(self.manager is not None)
-        set_button_icon(self.save_working_button, "save", "#193c32")
+        set_button_icon(self.save_working_button, "save", "#B9DCC4")
         footer.addWidget(self.save_working_button)
         self.close_button = button("닫기", self.reject)
         self.close_button.setMinimumWidth(64)
@@ -2421,10 +2424,10 @@ class DeliveryStatusLog(QLineEdit):
         large = bool(QApplication.instance().property("namufarmLargeFont"))
         self.setMinimumHeight(42 if large else 38)
         self.setStyleSheet("""
-QLineEdit#deliveryStatusLog{background:#f5f8f6;color:#314e41;border:2px solid #a6bbaf;border-radius:8px;min-height:0;padding:4px 8px;font-size:@font@px;}
-QLineEdit#deliveryStatusLog[state="pending"]{border-color:#c0a463;}
-QLineEdit#deliveryStatusLog[state="ready"],QLineEdit#deliveryStatusLog[state="success"]{border-color:#4f916b;}
-QLineEdit#deliveryStatusLog[state="failed"]{border-color:#b96155;}
+QLineEdit#deliveryStatusLog{background:#202328;color:#E8EBED;border:2px solid #66747F;border-radius:8px;min-height:0;padding:4px 8px;font-size:@font@px;}
+QLineEdit#deliveryStatusLog[state="pending"]{border-color:#C7A36B;}
+QLineEdit#deliveryStatusLog[state="ready"],QLineEdit#deliveryStatusLog[state="success"]{border-color:#80D5A1;}
+QLineEdit#deliveryStatusLog[state="failed"]{border-color:#F19B94;}
 """.replace("@font@", "17" if large else "15"))
         self._last_text = ""
         self.setText(initial)
@@ -3202,7 +3205,7 @@ class QuoteDeliveryDialog(QuoteDialog):
         for column, value in enumerate(values):
             cell = QTableWidgetItem(value)
             cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            cell.setBackground(QColor("#edf5ef"))
+            cell.setBackground(QColor("#24392D"))
             cell.setTextAlignment((Qt.AlignmentFlag.AlignRight if column == 2 else
                                    Qt.AlignmentFlag.AlignLeft) | Qt.AlignmentFlag.AlignVCenter)
             self.items.setItem(row, column, cell)
@@ -3520,20 +3523,20 @@ QDialog#quoteWorkbench QPushButton{min-height:36px;padding:0 12px;}
 QDialog#quoteWorkbench QPushButton[deliveryCompletion="true"]{min-height:52px;max-width:400px;font-size:18px;border-radius:12px;}
 QDialog#quoteWorkbench QPushButton#salesSaveButton{min-height:48px;}
 QDialog#quoteWorkbench QPushButton#workbenchPhoneCopy{min-height:0;min-width:72px;}
-QDialog#quoteWorkbench QFrame#workbenchSummary{background:#F7FBF8;border:0;border-top:1px solid #B8DEC5;border-bottom-left-radius:14px;border-bottom-right-radius:14px;}
-QDialog#quoteWorkbench QLabel#salesTotal{font-size:@freight@px;font-weight:700;color:#1E6B3F;}
-QDialog#quoteWorkbench #workbenchShipping QLabel#workbenchSectionTitle{color:#1E6B3F;}
+QDialog#quoteWorkbench QFrame#workbenchSummary{background:#202B25;border:0;border-top:1px solid #4E725C;border-bottom-left-radius:14px;border-bottom-right-radius:14px;}
+QDialog#quoteWorkbench QLabel#salesTotal{font-size:@freight@px;font-weight:700;color:#9DDFB4;}
+QDialog#quoteWorkbench #workbenchShipping QLabel#workbenchSectionTitle{color:#9DDFB4;}
 QDialog#quoteWorkbench QWidget#workbenchCustomerRail QLineEdit#workbenchCustomerInput{min-height:@identity@px;padding:6px 8px;}
 QDialog#quoteWorkbench QWidget#workbenchCustomerRail QLineEdit#workbenchCustomerInput:focus{padding:5px 7px;}
-QDialog#quoteWorkbench QWidget#workbenchCustomerRail QLineEdit#workbenchCustomerInput[customerName="true"]{font-size:24px;font-weight:600;}
-QDialog#quoteWorkbench QFrame#workbenchShipping{background:#FFFFFF;border:1px solid #B8DEC5;border-radius:14px;}
-QDialog#quoteWorkbench QLabel#salesShippingFee{font-size:@freight@px;font-weight:600;color:#193c32;}
+QDialog#quoteWorkbench QWidget#workbenchCustomerRail QLineEdit#workbenchCustomerInput[customerName="true"]{font-size:@namefont@px;font-weight:600;}
+QDialog#quoteWorkbench QFrame#workbenchShipping{background:#202328;border:1px solid #4E725C;border-radius:14px;}
+QDialog#quoteWorkbench QLabel#salesShippingFee{font-size:@freight@px;font-weight:600;color:#B9DCC4;}
 QDialog#quoteWorkbench[compactLayout="true"] QFrame#workbenchShipping QLineEdit#workbenchCustomerInput{font-size:@shipfont@px;min-height:22px;padding:3px 6px;}
 QDialog#quoteWorkbench[compactLayout="true"] QFrame#workbenchShipping QLineEdit#workbenchCustomerInput:focus{padding:2px 5px;}
 QDialog#quoteWorkbench[compactLayout="true"] QFrame#workbenchShipping QPushButton{font-size:@shipfont@px;min-height:28px;padding:0 8px;}
 QDialog#quoteWorkbench[compactLayout="true"] QFrame#workbenchShipping QLabel#workbenchCaption{font-size:@shipfont@px;padding:3px 6px;}
 QDialog#quoteWorkbench[compactLayout="true"] QFrame#workbenchShipping QLabel#workbenchSectionTitle{font-size:16px;}
-""".replace("@input@", "28" if large else "26").replace("@identity@", "34" if large else "30").replace("@freight@", "22" if large else "20").replace("@shipfont@", "16" if large else "14"))
+""".replace("@input@", "28" if large else "26").replace("@identity@", "34" if large else "30").replace("@freight@", "22" if large else "20").replace("@shipfont@", "16" if large else "14").replace("@namefont@", "24" if large else "22"))
         screen = parent.screen() if parent is not None and hasattr(parent, "screen") else QApplication.primaryScreen()
         if screen:
             available = screen.availableGeometry()
@@ -3545,7 +3548,7 @@ QDialog#quoteWorkbench[compactLayout="true"] QFrame#workbenchShipping QLabel#wor
             self.resize(1580, 980)
             self.setMinimumSize(960, 600)
 
-        def icon(name, size=26, color="#193c32"):
+        def icon(name, size=26, color="#B9DCC4"):
             widget = QLabel()
             widget.setFixedSize(size, size)
             widget.setPixmap(ui_icon(name, color).pixmap(QSize(size, size), self.devicePixelRatioF()))
@@ -3886,9 +3889,9 @@ QDialog#quoteWorkbench[compactLayout="true"] QFrame#workbenchShipping QLabel#wor
         for edit in (*self.customer_fields.values(), self.tracking_number_edit):
             edit.textChanged.connect(lambda _text: self.edit_state.setText("수정 중 · 저장 필요"))
         self.note.textChanged.connect(lambda: self.edit_state.setText("수정 중 · 저장 필요"))
-        for widget, name, color in ((self.cancel_order_button, "trash", "#9c3c2e"), (self.save_button, "save", "#193c32"),
+        for widget, name, color in ((self.cancel_order_button, "trash", "#F19B94"), (self.save_button, "save", "#B9DCC4"),
                 (self.preparation_button, "shipping", "#ffffff"),
-                (self.restore_button, "refresh", "#193c32")):
+                (self.restore_button, "refresh", "#B9DCC4")):
             set_button_icon(widget, name, color)
         self.fit_customer_rail()
         self.fit_customer_content()
@@ -4410,7 +4413,7 @@ class SellerWindow(MainWindow):
         self.request_table.setItemDelegateForColumn(7, RequestQuoteDelegate(self.request_table))
         self.build_request_detail(old_pages[0])
         self.request_table.horizontalHeaderItem(1).setToolTip("접수일 · 전체 날짜와 시간은 셀 도움말에서 확인합니다.")
-        set_button_icon(self.request_quote_button, "document", "#23593a")
+        set_button_icon(self.request_quote_button, "document", "#80D5A1")
         self.configure_page_actions()
         self.ui_settings = QSettings("NamuFarm", "NamuFarmDesktop")
         self.large_font_check.setChecked(self.ui_settings.value("ui/largeFont", False, type=bool))
@@ -4748,7 +4751,7 @@ class SellerWindow(MainWindow):
                 self.request_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, date_text(row["createdAt"]))
                 self.request_table.item(i, 0).setToolTip((row.get("receiptNumber") or "접수번호 없음") + "\n" + timestamp(row["createdAt"]))
                 self.request_table.item(i, 1).setText(date_text(row["createdAt"]))
-                self.request_table.item(i, 1).setForeground(QColor("#56645C"))
+                self.request_table.item(i, 1).setForeground(QColor("#ABB5BD"))
                 self.request_table.item(i, 1).setToolTip(timestamp(row["createdAt"]))
                 self.request_table.item(i, 4).setText(phone_text(row["personal"]["customerPhone"]))
             self.configure_request_columns()
@@ -4880,7 +4883,7 @@ class SellerWindow(MainWindow):
         bar.addWidget(self.draft_selection_status, 1)
         self.draft_delete = button("삭제", self.delete_selected_draft)
         self.draft_delete.setObjectName("danger")
-        set_button_icon(self.draft_delete, "trash", "#a33827")
+        set_button_icon(self.draft_delete, "trash", "#F19B94")
         self.draft_delete.setToolTip("이 PC의 확정견적만 삭제 · Google Sheets 견적확정 원본 유지")
         bar.addWidget(self.draft_delete)
         bar.addWidget(self.draft_open)
@@ -5016,7 +5019,7 @@ class SellerWindow(MainWindow):
         self.customer_open_button = button("고객 관리 열기", self.open_customer_order, True)
         self.sale_delete_button = button("삭제", self.delete_selected_sale)
         self.sale_delete_button.setObjectName("danger")
-        set_button_icon(self.sale_delete_button, "trash", "#a33827")
+        set_button_icon(self.sale_delete_button, "trash", "#F19B94")
         self.sale_delete_button.hide()
         self.sale_delete_action = self.sales_data_menu.addAction("이 PC에서 삭제")
         self.sale_delete_action.triggered.connect(self.sale_delete_button.click)
@@ -5303,7 +5306,7 @@ class SellerWindow(MainWindow):
         summary = self.data.get("pendingSummary") or {}
         write_pending = summary.get("writePending", pending)
         result_pending = summary.get("resultPending", 0)
-        color = "#52645c"
+        color = "#ABB5BD"
         if getattr(self, "demo_mode", False):
             text = "예시 자료 · 실제 저장·서버 반영은 하지 않습니다."
         elif self.manager is None:
@@ -5320,11 +5323,11 @@ class SellerWindow(MainWindow):
             recent = self.last_sync_label.text().removeprefix("성공 · ")
             text = f"{local} · {transfer} · 최근 서버 반영: {recent}"
             if pending or self.dirty or self.data.get("copyError") or self._last_storage_transfer_error:
-                color = "#805a17"
+                color = "#F1CD8D"
         if hasattr(self, "sidebar_connection"):
             failed = bool(self._last_storage_transfer_error)
             key = "danger" if failed else "accent"
-            self.sidebar_connection.setStyleSheet(f"color:{TOKENS[key]};font-size:13px;")
+            self.sidebar_connection.setStyleSheet(f"color:{TOKENS[key]};font-size:14px;")
             self.sidebar_connection.setText("● " + ("서버 확인 필요" if failed else "서버 연결 설정됨" if self.data.get("paired") else "연결 전"))
             self.sidebar_transfer.setText(f"서버 저장 확인 {write_pending:,}건\n발송·문의 확인 {result_pending:,}건")
             self.pending_button.setText(f"대기 내역 · {pending:,}건")
@@ -5341,7 +5344,7 @@ class SellerWindow(MainWindow):
             "‘엑셀 파일 저장’은 파일 내보내기이며 서버에 전송하지 않습니다.\n" +
             (self._last_storage_transfer_error or self.data.get("copyError", "")))
         large = bool(QApplication.instance().property("namufarmLargeFont"))
-        self.storage_status.setStyleSheet(f"color:{color};font-size:{15 if large else 13}px;padding:0 8px;")
+        self.storage_status.setStyleSheet(f"color:{color};font-size:{16 if large else 14}px;padding:0 8px;")
 
     def update_controls(self):
         super().update_controls()
@@ -5670,7 +5673,7 @@ class SellerWindow(MainWindow):
         steps = ("입금확인", "배송준비", "송장등록", "배송완료")
         current = steps.index(stage) if stage in steps else -1
         progress = self.sale_detail.note(" → ".join(("✓ " if i < current else "◉ " if i == current else "○ ") + value for i, value in enumerate(steps)))
-        progress.setStyleSheet(f"color:{TOKENS['primary']};font-size:13px;")
+        progress.setStyleSheet(f"color:{TOKENS['primary']};font-size:14px;")
         self.sale_detail.items(meta.get("items", []))
         # Display the existing stored components; do not recompute the business total.
         self.sale_detail.info("묘목 금액", money(meta["totalPrice"] - (meta.get("shippingFee", 0) if meta.get("isPrepaid") else 0)))
