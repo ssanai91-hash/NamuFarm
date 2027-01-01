@@ -129,16 +129,17 @@ private fun PendingSyncDialog(
                         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.KOREA).format(Date(it))
                     } ?: "없음"
                     Text("가장 오래된 대기 시각: $oldest")
-                    state.lastSyncError?.takeIf { it.isNotBlank() }?.let { Text("마지막 동기화 오류: $it") }
+                    state.lastSyncError?.takeIf { it.isNotBlank() }?.let { Text("마지막 동기화 오류: $it", color = NamuColors.danger) }
+                    state.orderReadError?.let { Text(it, color = NamuColors.danger) }
                 }
             },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onClose) { Text("닫기") }
-                        Button(onClick = onSync) { Text("다시 동기화") }
+                        Button(onClick = onSync, enabled = !state.orderSyncBusy && !state.isClearingPendingSync) { Text(if (state.orderSyncBusy) "동기화 중" else "다시 동기화") }
                     }
-                    TextButton(onClick = onRequestClear, enabled = state.pendingSyncCount > 0) {
+                    TextButton(onClick = onRequestClear, enabled = state.pendingSyncCount > 0 && !state.orderSyncBusy && !state.isClearingPendingSync) {
                         Text("문제 해결: 전송 대기 비우기", color = namuTone(0xFF888888), fontSize = 15.sp)
                     }
                 }
@@ -158,11 +159,11 @@ private fun PendingSyncDialog(
             },
             confirmButton = {
                 if (first) {
-                    TextButton(onClick = onContinue) { Text("계속") }
+                    TextButton(onClick = onContinue, enabled = !state.orderSyncBusy) { Text("계속") }
                 } else {
                     Button(
                         onClick = onDelete,
-                        enabled = !state.isClearingPendingSync,
+                        enabled = !state.isClearingPendingSync && !state.orderSyncBusy,
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) { Text("${count}건 삭제") }
                 }
@@ -364,12 +365,12 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
     Scaffold(
         topBar = {
-            NamuTopBar("매매", masterSyncLabel(uiState.lastMasterSyncAt), onSync = { viewModel.syncDataWithGoogleSheet() }, concept = NamuConcept.SALE) {
+            NamuTopBar("매매", if (uiState.orderSyncBusy) "동기화 중…" else masterSyncLabel(uiState.lastMasterSyncAt), onSync = { viewModel.syncDataWithGoogleSheet() }, concept = NamuConcept.SALE) {
                 NamuTopBarButton("전화 안내", onClick = {
                     context.startActivity(Intent(context, com.example.namufarm.phone.WebsiteCallSettingsActivity::class.java))
                 }, icon = Icons.Outlined.Phone)
-                if (uiState.pendingSyncCount > 0) TextButton(onClick = { showPendingSyncDialog = true }) {
-                    Text("전송 대기 ${uiState.pendingSyncCount}건", fontSize = 15.sp)
+                if (uiState.pendingSyncCount > 0 || uiState.lastSyncError != null || uiState.orderReadError != null) TextButton(onClick = { showPendingSyncDialog = true }) {
+                    Text(if (uiState.pendingSyncCount > 0) "전송 대기 ${uiState.pendingSyncCount}건" else "동기화 확인", fontSize = 15.sp)
                 }
             }
         },
@@ -398,6 +399,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         contentWindowInsets = WindowInsets(0, 0, 0, 0), containerColor = NamuColors.background
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            if (uiState.orderSyncBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Surface(color = NamuColors.surface) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1112,7 +1114,8 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (visibleOrders.isEmpty()) item { NamuEmptyState(if (orderSearch.isNotBlank()) "검색 결과가 없습니다." else "해당 상태의 주문이 없습니다.") }
+                        if (uiState.orderReadError != null) item { Text(uiState.orderReadError.orEmpty(), color = NamuColors.danger, fontSize = 15.sp) }
+                        else if (visibleOrders.isEmpty()) item { NamuEmptyState(if (orderSearch.isNotBlank()) "검색 결과가 없습니다." else "해당 상태의 주문이 없습니다.") }
                         items(visibleOrders) { order ->
                             Card(
                                 border = BorderStroke(1.dp, namuTone(0xFFE0E0E0)),
@@ -1457,7 +1460,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         val order = uiState.todayOrders.firstOrNull { it.orderNumber == selectedOrder!!.orderNumber } ?: selectedOrder!!
         val tracking = OrderProtocol.trackingNumber(order.note)
         val invalidTracking = tracking == null && OrderProtocol.trackingMarkers(order.note).isNotEmpty()
-        val canDispatch = orderStatusIs(order, "입금확인") && uiState.orderServerLabels[order.orderNumber] == "서버 반영 확인" && !uiState.orderSyncBusy
+        val canDispatch = orderStatusIs(order, "입금확인") && uiState.orderServerLabels[order.orderNumber] == "서버 반영 확인" && !uiState.orderSyncBusy && uiState.orderReadError == null
         Dialog(
             onDismissRequest = { showOrderDetailDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)

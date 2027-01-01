@@ -60,6 +60,7 @@ data class ManagementUiState(
     val unlinkedOrders: List<String> = emptyList(),
     val orderLinkReview: OrderLinkReview? = null,
     val orderSyncBusy: Boolean = false,
+    val orderReadError: String? = null,
     val orderReviewBusy: Boolean = false,
 
     val farmList: List<FarmEntity> = emptyList(),
@@ -140,6 +141,7 @@ class ManagementViewModel(
     }
     private val clearingPendingSync = AtomicBoolean(false)
     private val syncingOrders = AtomicBoolean(false)
+    private val syncClearGate = Any()
     private val reviewingOrder = AtomicBoolean(false)
     internal val pendingSyncObserver: Job
 
@@ -247,7 +249,9 @@ class ManagementViewModel(
         val allInventory = dao.getAllSellingInventory()
         val quotes = dao.getTodayQuotes()
         val allOrders = dao.getTodayOrders()
-        val orders = runCatching { syncManager.orders?.visible(allOrders) ?: allOrders }.getOrDefault(allOrders)
+        val visibleResult = runCatching { syncManager.orders?.visible(allOrders) ?: allOrders }
+        // A corrupt link must not resurrect locally hidden/deleted orders as active orders.
+        val orders = visibleResult.getOrDefault(emptyList())
         val blocked = syncManager.inventory.blockedInventoryWork()
 
         _uiState.update { current ->
@@ -261,6 +265,7 @@ class ManagementViewModel(
                 },
                 todayQuotes = quotes,
                 todayOrders = orders,
+                orderReadError = visibleResult.exceptionOrNull()?.let { "주문 연결 기록 확인 필요 · 기기 원본은 보관됩니다." },
                 orderLabels = allOrders.associate { it.orderNumber to (syncManager.orders?.displayNumber(it.orderNumber) ?: it.orderNumber) },
                 orderServerLabels = runCatching { syncManager.orders?.feedback(allOrders).orEmpty() }
                     .getOrElse { allOrders.associate { order -> order.orderNumber to "연결 기록 확인 필요" } },
@@ -824,20 +829,33 @@ class ManagementViewModel(
 
     fun syncDataWithGoogleSheet() = syncInventoryWithMasters()
     fun syncInventoryWithMasters() {
-        if (!syncingOrders.compareAndSet(false, true)) return
+        val accepted = synchronized(syncClearGate) {
+            !clearingPendingSync.get() && syncingOrders.compareAndSet(false, true)
+        }
+        if (!accepted) {
+            if (clearingPendingSync.get()) _uiState.update { it.copy(message = "전송 대기 정리 중입니다. 완료 후 동기화해주세요.") }
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(orderSyncBusy = true, message = "농원·묘목·재고·주문을 동기화하는 중입니다.") }
             try {
                 val stock = syncManager.inventory.sync(refreshMasters = true)
                 val orders = syncManager.orders?.sync() ?: OrderSyncOutcome(false, "주문 연결이 준비되지 않았습니다.")
                 refreshLocalState()
-                val complete = stock.success && orders.success
-                _uiState.update { it.copy(message = stock.message + "\n" + orders.message,
-                    lastSyncError = if (complete) null else stock.message + "\n" + orders.message,
+                val readError = _uiState.value.orderReadError
+                val complete = stock.success && orders.success && readError == null
+                val feedback = listOfNotNull(stock.message, orders.message, readError).joinToString("\n")
+                _uiState.update { it.copy(message = feedback,
+                    lastSyncError = if (complete) null else feedback,
                     lastMasterSyncAt = if (complete) System.currentTimeMillis() else it.lastMasterSyncAt) }
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _uiState.update { it.copy(message = e.message ?: "자료와 전송 대기를 보관합니다.") } }
-            finally { syncingOrders.set(false); _uiState.update { it.copy(orderSyncBusy = false) } }
+            catch (e: Exception) {
+                val error = e.message ?: "동기화를 완료하지 못했습니다. 자료와 전송 대기를 보관합니다."
+                _uiState.update { it.copy(message = error, lastSyncError = error) }
+            }
+            finally { synchronized(syncClearGate) {
+                _uiState.update { it.copy(orderSyncBusy = false) }; syncingOrders.set(false)
+            } }
         }
     }
 
@@ -1154,7 +1172,10 @@ class ManagementViewModel(
     }
 
     fun requestPendingSyncClear() {
-        if (clearingPendingSync.get()) return
+        if (clearingPendingSync.get() || syncingOrders.get()) {
+            _uiState.update { it.copy(message = "동기화 또는 정리 중에는 전송 대기를 비울 수 없습니다.") }
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             confirmedPendingSync = dao.getAllPendingSync()
             if (syncManager.orders?.canClear(confirmedPendingSync) == false) {
@@ -1173,6 +1194,7 @@ class ManagementViewModel(
     }
 
     fun continuePendingSyncClear() {
+        if (syncingOrders.get()) return
         _uiState.update {
             if (it.pendingSyncClearStep == PendingSyncClearStep.FIRST_CONFIRMATION)
                 it.copy(pendingSyncClearStep = PendingSyncClearStep.FINAL_CONFIRMATION) else it
@@ -1186,8 +1208,14 @@ class ManagementViewModel(
     }
 
     fun backupAndClearConfirmedPendingSync(context: Context) {
-        if (_uiState.value.pendingSyncClearStep != PendingSyncClearStep.FINAL_CONFIRMATION ||
-            !clearingPendingSync.compareAndSet(false, true)) return
+        if (_uiState.value.pendingSyncClearStep != PendingSyncClearStep.FINAL_CONFIRMATION) return
+        val accepted = synchronized(syncClearGate) {
+            !syncingOrders.get() && clearingPendingSync.compareAndSet(false, true)
+        }
+        if (!accepted) {
+            _uiState.update { it.copy(message = "동기화 또는 정리 중입니다. 전송 대기를 보존합니다.") }
+            return
+        }
         val confirmed = confirmedPendingSync.toList()
         _uiState.update { it.copy(isClearingPendingSync = true) }
         viewModelScope.launch(Dispatchers.IO) {
@@ -1224,7 +1252,7 @@ class ManagementViewModel(
                     pendingSyncDeleteCount = 0,
                     isClearingPendingSync = false
                 ) }
-                clearingPendingSync.set(false)
+                synchronized(syncClearGate) { clearingPendingSync.set(false) }
             }
         }
     }
