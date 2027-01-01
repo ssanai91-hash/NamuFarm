@@ -9,7 +9,7 @@ from importlib.resources import files as package_files
 from pathlib import Path
 from html import escape as html_escape
 
-from PySide6.QtCore import QSettings, Qt, QUrl, QSaveFile, QIODevice, QTimer, Signal, Slot, QRectF, QSize, QPoint, QEvent
+from PySide6.QtCore import QSettings, Qt, QUrl, QSaveFile, QIODevice, QTimer, Signal, Slot, QRectF, QSize, QPoint, QEvent, QItemSelectionModel
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetricsF, QImage, QIntValidator,
     QKeySequence, QPainter, QPdfWriter, QPen, QPixmap, QShortcut, QTextDocument, QTextOption, QPageSize)
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
@@ -5133,6 +5133,9 @@ class SellerWindow(MainWindow):
         self.tracking_input = QLineEdit()
         self.tracking_input.setPlaceholderText("로젠에서 발급받은 송장번호 11자리")
         self.tracking_input.setMaxLength(20)
+        self.tracking_input.setClearButtonEnabled(True)
+        self.tracking_input.setReadOnly(True)
+        self.tracking_input.setToolTip("선택한 한 건에만 반영됩니다. 번호 등록을 눌러 저장하세요.")
         self.tracking_save = button("번호 등록", self.save_tracking, True)
         self.shipping_edit = button("배송정보 수정", self.edit_shipping_order)
         line.addWidget(self.tracking_input, 1)
@@ -5459,6 +5462,7 @@ class SellerWindow(MainWindow):
                            self.tracking_save, self.open_button, self.connect_button, self.report_button,
                            self.copy_button):
                 widget.setEnabled(False)
+        self.tracking_input.setReadOnly(not self.tracking_save.isEnabled())
         self.refresh_storage_status()
 
     def apply_view(self, value):
@@ -5747,13 +5751,16 @@ class SellerWindow(MainWindow):
     def select_sale_shipping(self):
         if not self.selected_sale:
             return False
-        number = self.selected_sale["metadata"]["orderNumber"]
+        return self.show_shipping_order(self.selected_sale["metadata"]["orderNumber"])
+
+    def show_shipping_order(self, number):
         self.shipping_period.set_key("all")
         self.shipping_filter.setCurrentIndex(0)
         self.shipping_search.setText(number)
         self.refresh_shipping()
         for index, row in enumerate(self.shipping_rows):
             if row["metadata"]["orderNumber"] == number:
+                self.shipping_table.clearSelection()
                 self.shipping_table.selectRow(index)
                 self.navigate(self.PAGE_SHIPPING)
                 self.tracking_input.setFocus()
@@ -5879,18 +5886,24 @@ class SellerWindow(MainWindow):
                 meta["orderNumber"], meta["revision"], fields, target,
                 prepare_shipping=dialog.mode == "prepare"
             ),
-            lambda value: self.customer_order_saved(value, shipping_prepared=dialog.mode == "prepare"),
+            lambda value: self.customer_order_saved(value, shipping_prepared=dialog.mode == "prepare",
+                                                   number=meta["orderNumber"]),
         )
 
-    def customer_order_saved(self, value, shipping_prepared=False):
+    def customer_order_saved(self, value, shipping_prepared=False, number=None):
         self.apply_view(value)
         self.message.setText(value.get("transferNotice") or ("주소 확인완료 · 배송·송장에서 로젠 XLS 저장 후 발급받은 송장번호를 등록하세요." if shipping_prepared else
                              "판매 · 고객 관리 내용을 저장했습니다."))
+        if shipping_prepared and number and self.show_shipping_order(number):
+            return
         self.navigate(self.PAGE_SHIPPING if shipping_prepared else self.PAGE_SALES)
 
     def refresh_shipping(self):
-        if not hasattr(self, "shipping_table"):
+        if not hasattr(self, "shipping_table") or not hasattr(self, "tracking_input"):
             return
+        previous = self.selected_shipping()
+        selected_numbers = {row["metadata"]["orderNumber"] for row in previous}
+        typed_tracking = self.tracking_input.text() if len(previous) == 1 else None
         query = self.shipping_search.text().strip().casefold()
         phone_query = query.replace("-", "").replace(" ", "")
         mode = self.shipping_filter.currentIndex()
@@ -5925,17 +5938,41 @@ class SellerWindow(MainWindow):
             "검색·상태 조건에 맞는 배송 주문이 없습니다." if query or mode else
             "송장을 준비할 주문이 없습니다.\n판매관리에서 주소를 입력하고 ‘주소확인 · 송장 준비’를 눌러주세요. 송장번호는 나중에 등록할 수 있습니다.")
         fill_table(self.shipping_table, [(sale_number(r), r["private"]["order"].get("receiverName", ""), r["private"]["order"]["customerPhone"],
-            r["private"]["order"].get("roadAddress", ""), r["metadata"]["totalQty"],
+            " ".join(filter(None, (r["private"]["order"].get("roadAddress"), r["private"]["order"].get("detailAddress")))), r["metadata"]["totalQty"],
             ("출고 대기" if shipping_ready(r["private"]["order"]) else "송장 발급 대기")
             if r["metadata"]["status"] == "입금확인" else r["metadata"]["status"],
             tracking_number(r["private"]["order"]) or "발급 대기") for r in rows])
         self.shipping_table.clearSelection()
         self.shipping_table.setCurrentCell(-1, -1)
+        selection = self.shipping_table.selectionModel()
+        flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+        first_restored = None
+        for index, row in enumerate(rows):
+            if row["metadata"]["orderNumber"] in selected_numbers:
+                model_index = self.shipping_table.model().index(index, 0)
+                selection.select(model_index, flags)
+                if first_restored is None:
+                    first_restored = model_index
+        if first_restored is not None:
+            selection.setCurrentIndex(first_restored, QItemSelectionModel.SelectionFlag.NoUpdate)
         self.shipping_table.blockSignals(False)
         self.select_shipping()
+        restored = self.selected_shipping()
+        if typed_tracking is not None and len(restored) == 1 and len(previous) == 1:
+            old, new = previous[0], restored[0]
+            same_order = old["metadata"]["orderNumber"] == new["metadata"]["orderNumber"]
+            unchanged = old["metadata"]["revision"] == new["metadata"]["revision"]
+            if same_order and unchanged and new["metadata"]["status"] == "입금확인":
+                self.tracking_input.setText(typed_tracking)
+            elif same_order and typed_tracking != tracking_number(old["private"]["order"]):
+                actual = tracking_number(new["private"]["order"])
+                if "".join(filter(str.isdigit, typed_tracking)) != "".join(filter(str.isdigit, actual)):
+                    self.shipping_status.setText(self.shipping_status.text() + " · 주문 변경됨: 입력하던 송장번호를 다시 확인하세요.")
 
     def selected_shipping(self):
-        return [self.shipping_rows[index.row()] for index in self.shipping_table.selectionModel().selectedRows()]
+        rows = getattr(self, "shipping_rows", [])
+        return [rows[index.row()] for index in self.shipping_table.selectionModel().selectedRows()
+                if 0 <= index.row() < len(rows)]
 
     def select_shipping(self):
         if not hasattr(self, "tracking_input"):
@@ -5944,7 +5981,12 @@ class SellerWindow(MainWindow):
         self.tracking_input.setText(tracking_number(selected[0]["private"]["order"]) if len(selected) == 1 else "")
         guidance = "송장을 준비할 주문을 선택하세요. Ctrl·Shift로 여러 건을 선택할 수 있습니다."
         if selected:
-            guidance = "로젠 XLS 저장 → 로젠에서 송장 발급 → 송장번호 반영 → 실제 배송 후 배송완료"
+            if all(row["metadata"]["status"] in ("배송완료", "판매완료") for row in selected):
+                guidance = "배송완료 이력 · 조회 및 출력"
+            elif all(shipping_ready(row["private"]["order"]) for row in selected):
+                guidance = "송장 등록됨 · 실제 배송 후 배송완료 처리"
+            else:
+                guidance = "로젠 XLS 저장 → 송장 발급 → 송장번호 반영"
             if any(not sale_number(row).startswith("SOLD-") for row in selected):
                 guidance = "SOLD 번호 발급 대기 · 판매관리에서 ‘서버로부터 가져오기’를 먼저 눌러주세요."
         self.shipping_status.setText(f"선택 {len(selected)}건 / 목록 {len(self.shipping_rows)}건 · " + guidance)
@@ -6179,6 +6221,8 @@ class SellerWindow(MainWindow):
         self.message.setText(value.get("transferNotice") or "배송완료 상태를 저장했습니다.")
 
     def save_tracking(self):
+        if not self.manager or self.task or getattr(self, "demo_mode", False):
+            return
         rows = self.selected_shipping()
         if len(rows) != 1:
             QMessageBox.information(self, "주문 선택", "송장번호를 등록할 주문을 한 건 선택해주세요.")
