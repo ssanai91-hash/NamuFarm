@@ -54,6 +54,7 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<NamuMessage?>(null) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var search by rememberSaveable { mutableStateOf("") }
     // Display-only list filter. Remembered on this phone; never hides, moves or deletes saved quotes.
     val listPrefs = remember(context) { context.getSharedPreferences(CONFIRMED_LIST_PREFS, android.content.Context.MODE_PRIVATE) }
     var confirmedDays by remember { mutableIntStateOf(listPrefs.getInt("confirmedDays", 31)
@@ -129,7 +130,12 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
     }).sortedByDescending { it.at }
     val confirmedCutoff = if (confirmedDays >= CONFIRMED_ALL) Long.MIN_VALUE
         else System.currentTimeMillis() - confirmedDays * 86_400_000L
-    val confirmedPool = confirmedRows.filter { showClosed || it.closedState == null }
+    val visibleRequests = requests.filter { quoteListMatches(search, it, it.customerName, it.customerPhone) }
+    val confirmedPool = confirmedRows.filter { showClosed || it.closedState == null }.filter { row ->
+        val saved = row.local
+        if (saved != null) quoteListMatches(search, saved.request, saved.draft.recipient.customerName, saved.draft.phone)
+        else row.remote?.let { quoteListMatches(search, it, it.customerName, it.customerPhone) } == true
+    }
     // Quotes still waiting for a send/result check are never hidden by the period.
     val shownConfirmed = confirmedPool.filter { it.needsAction || it.at <= 0 || it.at >= confirmedCutoff }
     val hiddenConfirmed = confirmedPool.size - shownConfirmed.size
@@ -138,10 +144,16 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
             onSync = { if (!busy && !inbox.busy && !deleting) onSync() }, concept = NamuConcept.QUOTE) { NamuDisplayButton() }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NamuSegmented(listOf(NamuSegment("견적요청", requests.size),
                 NamuSegment("확정견적", shownConfirmed.size)), selectedTab,
                 onSelect = { selectedTab = it })
+            OutlinedTextField(search, { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text("고객명 · 전화번호 · 접수번호", fontSize = 15.sp) },
+                trailingIcon = { if (search.isNotEmpty()) TextButton(onClick = { search = "" }) { Text("지우기") } },
+                shape = RoundedCornerShape(12.dp))
+            if (selectedTab == 0 && search.isNotBlank()) Text("검색 ${visibleRequests.size}건 / 전체 ${requests.size}건",
+                fontSize = 14.sp, color = NamuColors.muted)
             if (selectedTab == 1) ConfirmedPeriodBar(confirmedDays, ::chooseDays, shownConfirmed.size, showClosed, ::chooseClosed)
             message?.let { Text(it.text, color = if (it.isError) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.primary) }
@@ -152,14 +164,16 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)) {
                 if (selectedTab == 0) {
-                    if (requests.isEmpty()) item {
-                        NamuEmptyState("새 견적요청이 없습니다.", "동기화로 서버 요청을 확인하세요.")
+                    if (visibleRequests.isEmpty()) item {
+                        if (search.isNotBlank()) NamuEmptyState("검색 결과가 없습니다.")
+                        else NamuEmptyState("새 견적요청이 없습니다.", "동기화로 서버 요청을 확인하세요.")
                     }
-                    itemsIndexed(requests, key = { _, request -> request.requestId }) { index, request ->
+                    itemsIndexed(visibleRequests, key = { _, request -> request.requestId }) { index, request ->
                         QuoteRequestCard(request, request.customerName, request.customerPhone,
                             status = "견적 대기", date = inquiryLocalTime(request.createdAt),
                             pending = records.any { it.request.requestId == request.requestId && awaitingAnswer(it) },
                             enabled = !busy && !inbox.busy && !deleting,
+                            hasDraft = records.any { it.request.requestId == request.requestId && !awaitingAnswer(it) },
                             onDelete = { deleteTarget = QuoteDeleteTarget(request.requestId, request.customerName,
                                 records.any { it.request.requestId == request.requestId && it.confirmationPending }) }) {
                             viewModel.useWebRequestForQuote(request); message = null
@@ -167,7 +181,8 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
                     }
                 } else {
                     if (shownConfirmed.isEmpty()) item {
-                        NamuEmptyState(if (confirmedPool.isEmpty()) "확정된 견적이 없습니다."
+                        NamuEmptyState(if (search.isNotBlank() && confirmedPool.isEmpty()) "검색 결과가 없습니다."
+                            else if (confirmedPool.isEmpty()) "확정된 견적이 없습니다."
                             else "${confirmedPeriodLabel(confirmedDays)}에 확정한 견적이 없습니다.")
                     }
                     itemsIndexed(shownConfirmed, key = { _, row -> row.key }) { index, row ->
@@ -332,7 +347,7 @@ private fun requestedSpeciesCount(request: WebQuoteRequestEntity): Int? = runCat
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuoteRequestCard(request: WebQuoteRequestEntity, name: String, phone: String,
-    status: String, date: String, pending: Boolean = false, enabled: Boolean = true,
+    status: String, date: String, pending: Boolean = false, enabled: Boolean = true, hasDraft: Boolean = false,
     badge: String = status, itemCount: Int? = requestedSpeciesCount(request),
     at: Long = runCatching { inquiryTimestamp(request.createdAt) }.getOrDefault(0L),
     onDelete: (() -> Unit)? = null, deleteEnabled: Boolean = enabled, onClick: () -> Unit) {
@@ -378,6 +393,7 @@ private fun QuoteRequestCard(request: WebQuoteRequestEntity, name: String, phone
                             Text(if (receipt.isNotBlank()) receipt.substringBefore('-') + "-" + receipt.takeLast(4) else date,
                                 fontSize = 15.sp, color = NamuColors.muted, modifier = Modifier.align(Alignment.CenterVertically))
                         } else {
+                            if (hasDraft) Text("이어서 작성", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NamuColors.primary)
                             if (request.formalQuoteRequested) NamuStatusBadge("공식견적서")
                             val receipt = request.receiptNumber
                             if (receipt.isNotBlank()) Text(receipt.substringBefore('-') + "-" + receipt.takeLast(4),
@@ -392,6 +408,16 @@ private fun QuoteRequestCard(request: WebQuoteRequestEntity, name: String, phone
         }
         }
     }
+}
+
+private fun quoteListMatches(query: String, request: WebQuoteRequestEntity, name: String, phone: String): Boolean {
+    val needle = query.trim().filterNot(Char::isWhitespace)
+    if (needle.isEmpty()) return true
+    val fields = listOf(name, phone, request.customerName, request.customerPhone, request.receiptNumber, request.region)
+    if (fields.any { it.filterNot(Char::isWhitespace).contains(needle, ignoreCase = true) }) return true
+    val digits = needle.filter(Char::isDigit)
+    return digits.isNotEmpty() && needle.all { it.isDigit() || it in "-()+." } &&
+        listOf(phone, request.customerPhone).any { it.filter(Char::isDigit).contains(digits) }
 }
 
 private const val CONFIRMED_LIST_PREFS = "namufarm_quote_list"
