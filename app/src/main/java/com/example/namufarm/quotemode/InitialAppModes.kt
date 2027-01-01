@@ -1,11 +1,6 @@
 package com.example.namufarm.quotemode
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -18,13 +13,8 @@ import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,7 +24,6 @@ import com.example.namufarm.ui.theme.*
 import com.example.namufarm.viewmodel.ManagementViewModel
 import com.example.namufarm.viewmodel.CustomerInquiryViewModel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import com.example.namufarm.quotemode.components.NamuConcept
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
@@ -54,16 +43,6 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
         Icons.Outlined.Handshake, Icons.Outlined.Park)
     val concepts = listOf(NamuConcept.QUOTE, NamuConcept.INQUIRY, NamuConcept.SALE, NamuConcept.SPECIES)
     val swipeAllowed = bottomBarVisible && inbox.editingRequest == null && !inbox.busy && !inquiryState.busy
-    val stripAllowed = swipeAllowed && LocalWindowInfo.current.isWindowFocused &&
-        WindowInsets.ime.getBottom(LocalDensity.current) == 0 && !showMoveToManagementConfirm
-    var modeStripVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(pager.isScrollInProgress, stripAllowed) {
-        when {
-            !stripAllowed -> modeStripVisible = false
-            pager.isScrollInProgress -> modeStripVisible = true
-            else -> { delay(300); modeStripVisible = false }
-        }
-    }
     fun move(page: Int) { scope.launch { pager.animateScrollToPage(page) } }
     fun requestMove(page: Int) {
         if (page == 3 && stock.estimateCart.isNotEmpty()) showMoveToManagementConfirm = true
@@ -113,10 +92,9 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
                     }
                 }
             }) { padding ->
-            Box(Modifier.fillMaxSize()) {
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().padding(padding)
                 .statusBarsPadding().consumeWindowInsets(WindowInsets.statusBars),
-                userScrollEnabled = bottomBarVisible && inbox.editingRequest == null && !inbox.busy && !inquiryState.busy) { page ->
+                userScrollEnabled = swipeAllowed) { page ->
                 when (page) {
                     0 -> InitialQuoteScreen(quote, quote.connection, inbox,
                         onSync = quote::refresh, onRead = quote::read, onDelete = quote::close,
@@ -126,32 +104,6 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
                     2 -> SellingModeScreen(management, onNavigateToManagement = { requestMove(3) }, isActive = pager.currentPage == 2)
                     3 -> ManagementModeScreen(management, onBack = { move(2) }, onBottomBarVisibleChange = { bottomBarVisible = it }, isActive = pager.currentPage == 3, backupController = backupController)
                 }
-            }
-            // Plain layout/text: overlay has no click or pointer handlers and never shifts page content.
-            if (stripAllowed) AnimatedVisibility(
-                visible = modeStripVisible,
-                enter = fadeIn(tween(120)), exit = fadeOut(tween(180)),
-                modifier = Modifier.align(Alignment.TopCenter).zIndex(1f).statusBarsPadding()
-                    .padding(top = padding.calculateTopPadding(), start = 8.dp, end = 8.dp)
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    labels.forEachIndexed { index, title ->
-                        val active = pager.currentPage == index
-                        val visual = concepts[index].visual
-                        val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-                        Column(Modifier.weight(1f).shadow(2.dp, shape)
-                            .background(if (active) visual.background else NamuColors.surface, shape)
-                            .padding(horizontal = 2.dp, vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(icons[index], null, Modifier.size(20.dp), tint = if (active) visual.ink else NamuColors.muted)
-                            Text(if (index == 3) "농원·\n묘목" else title, fontSize = 14.sp,
-                                textAlign = TextAlign.Center, maxLines = 2,
-                                color = if (active) visual.ink else NamuColors.muted,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                }
-            }
             }
         }
         if (showMoveToManagementConfirm) AlertDialog(
