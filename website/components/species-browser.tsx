@@ -83,9 +83,10 @@ export default function SpeciesBrowser({ lines, onSelect, onQuantityChange, onRe
       </div>}
       <div className="catalog-result-intro">{mode === "purpose" && <h3>{activePurpose.title}</h3>}<p className="catalog-results-heading">{mode === "planting" ? matches.length > 0 ? "묘목을 누르면 심는 시기를 알아볼 수 있어요." : "다른 달의 묘목을 미리 알아보세요." : <><span className="catalog-quantity-desktop-help">묘목을 고르면 수량 입력칸으로 이동해요.</span><span className="catalog-quantity-mobile-help">묘목을 고르고 바로 수량을 입력하세요.</span></>}</p></div>
       <p className={notice.startsWith("한 번에 20종") || notice.startsWith("20종까지") ? "catalog-live" : "sr-only"} role="status" aria-live="polite" aria-atomic="true">{notice}</p>
-      <div className="catalog-grid" id="catalog-species-list">{pageMatches.map(species => mode === "planting" ? <button key={species.id} type="button" className={`catalog-card planting-choice${selected.has(species.name) ? " selected" : ""}`} aria-haspopup="dialog" aria-label={`${species.name} 심는 시기 알아보기${selected.has(species.name) ? " · 이미 담김" : ""}`} onClick={event => { guideOpener.current = event.currentTarget; setGuideName(species.name); }}>
+      <div className="catalog-grid" id="catalog-species-list">{pageMatches.map(species => {
+        if (mode === "planting") return <button key={species.id} type="button" className={`catalog-card planting-choice${selected.has(species.name) ? " selected" : ""}`} aria-haspopup="dialog" aria-label={`${species.name} 심는 시기 알아보기${selected.has(species.name) ? " · 이미 담김" : ""}`} onClick={event => { guideOpener.current = event.currentTarget; setGuideName(species.name); }}>
         <span className="catalog-card-name">{species.name}{!monthGuides.find(guide => guide.name === species.name)?.plantingMonths.includes(month) && <small>다음 식재 준비</small>}</span><span className="planting-choice-icon" aria-hidden="true">{selected.has(species.name) ? <Check /> : <ChevronRight />}</span>
-      </button> : (() => {
+      </button>;
         const line = selectedItems.find(item => item.species.trim() === species.name);
         return <div className="catalog-choice-item" key={species.id}>
           <SpeciesChoiceCard id={species.id} name={species.name} selected={!!line} disabled={locked} onSelect={() => onSelect(species.name, true)} />
@@ -95,14 +96,17 @@ export default function SpeciesBrowser({ lines, onSelect, onQuantityChange, onRe
             <span aria-hidden="true">주</span>
           </div>}
         </div>;
-      })())}</div>
+      })}</div>
       {matches.length === 0 && (mode === "planting" ? <div className="catalog-empty planting-empty"><Leaf aria-hidden="true" /><h3>이번 달은 심기 전 준비부터</h3><p>봄·가을 안내에서 마음에 드는 묘목을 미리 살펴보세요.</p><div><Button type="button" variant="outline" onClick={() => { setMonth(3); setPage(0); }}>3월 미리보기</Button><Button type="button" variant="outline" onClick={() => { setMonth(10); setPage(0); }}>10월 미리보기</Button></div></div> : <div className="catalog-empty"><Leaf aria-hidden="true" /><h3>검색 결과가 없어요.</h3><p>다른 이름으로 찾거나 묘목 이름을 직접 적어주세요.</p><Button asChild variant="outline"><a href="#quote">묘목 이름 직접 적기</a></Button></div>)}
       {matches.length > 0 && (mode !== "planting" || pageCount > 1) && <nav className="catalog-pagination" aria-label="묘목 목록 페이지">
         <Button type="button" variant="outline" disabled={currentPage === 0} aria-controls="catalog-species-list" onClick={() => changePage(currentPage - 1)}><ChevronLeft aria-hidden="true" />이전</Button>
         <span role="status" aria-live="polite" aria-atomic="true">{currentPage + 1} / {pageCount}<small>페이지</small></span>
         <Button type="button" variant="outline" disabled={currentPage === pageCount - 1} aria-controls="catalog-species-list" onClick={() => changePage(currentPage + 1)}>다음<ChevronRight aria-hidden="true" /></Button>
       </nav>}
-      {selectedItems.length > 0 && <SelectedSpeciesSummary lines={lines} onRemove={onRemove} locked={locked} />}
+      {selectedItems.length > 0 && <details className="catalog-selected-disclosure">
+        <summary>담은 묘목 {selectedItems.length}종 보기<ChevronDown aria-hidden="true" /></summary>
+        <SelectedSpeciesSummary lines={lines} onRemove={onRemove} locked={locked} />
+      </details>}
       {mode === "purpose" && <p className="purpose-note">용도는 묘목을 찾기 위한 안내예요. 재배 환경과 재고는 견적 요청 후 확인해 주세요.</p>}
     </div><aside className="catalog-basket" aria-labelledby="basket-title"><div className="basket-title"><ShoppingBasket aria-hidden="true" /><h3 id="basket-title">담은 묘목 <span>{selectedItems.length}종</span></h3></div>
       {selectedItems.length ? <ul>{selectedItems.map(line => <li key={line.id}><span><strong>{line.species}</strong><small>{line.quantity ? `${Number(line.quantity).toLocaleString()}주` : "수량을 입력해주세요"}</small></span><Button variant="ghost" type="button" disabled={locked} onClick={() => onRemove(line.id)} aria-label={`${line.species} 빼기`}>빼기</Button></li>)}</ul> : <p className="basket-empty">필요한 묘목을 담아보세요.<br />수량은 다음에 입력해요.</p>}
