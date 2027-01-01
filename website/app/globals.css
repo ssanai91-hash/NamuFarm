@@ -3273,3 +3273,34 @@ button,[data-slot=button],.nav-action { word-break: keep-all; overflow-wrap: any
   .journey-strip>span { flex-direction: row; flex-wrap: wrap; gap: .2rem; font-size: .875rem; line-height: 1.35; }
   .journey-strip b { width: 1.35rem; height: 1.35rem; font-size: .8rem; flex-shrink: 0; }
 }
+
+/* Compact discovery controls; keep the current colors and full desktop labels. */
+.catalog-direct-mobile { display: none; }
+@media (max-width: 48rem) {
+  .catalog-section { padding-block: 1.2rem 1.65rem; }
+  .catalog-heading { margin-bottom: .65rem; }
+  .catalog-heading .overline { display: none; }
+  .catalog-heading h2 { font-size: 1.5rem; line-height: 1.35; margin: 0; }
+  .catalog-heading .catalog-direct-note { margin-top: .3rem; padding: .1rem 0; border: 0; font-size: .9375rem; line-height: 1.5; }
+  .catalog-direct-desktop { display: none; }
+  .catalog-direct-mobile { display: inline; }
+  .catalog-search-panel { margin-bottom: .35rem; }
+  .catalog-search-panel .search-label { margin-bottom: .2rem; }
+  .catalog-search input { min-height: 3rem; }
+  .catalog-mode-tabs { margin-bottom: .65rem; }
+  .catalog-mode-tabs button { min-height: 2.875rem; padding-block: .35rem; }
+  .catalog-purpose-controls .purpose-prompt { display: none; }
+  .purpose-options { gap: .4rem; }
+  .purpose-options .purpose-option { flex-direction: row; min-height: 3rem; gap: .25rem; padding: .3rem .2rem; }
+  .purpose-options .purpose-icon { width: 1.5rem; height: 1.5rem; border-radius: .35rem; }
+  .purpose-options .purpose-icon svg { width: 1.15rem; height: 1.15rem; }
+  .purpose-options .purpose-text strong { font-size: 1rem; white-space: normal; }
+  .purpose-options .purpose-text small { display: none; }
+  .catalog-main .catalog-result-intro { margin: .75rem 0 .45rem; }
+  .catalog-result-intro h3 { font-size: 1.2rem; }
+  .catalog-pagination { margin-top: .65rem; }
+  .purpose-note { margin-top: .65rem; }
+}
+@media (max-width: 22rem) {
+  .purpose-options .purpose-option { flex-direction: column; min-height: 3.5rem; }
+}

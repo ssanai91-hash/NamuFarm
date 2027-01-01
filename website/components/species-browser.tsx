@@ -47,7 +47,7 @@ export default function SpeciesBrowser({ lines, onSelect, onRemove, notice, lock
     setPage(Math.max(0, Math.min(nextPage, pageCount - 1)));
   }
   return <section id="trees" className="trees-section wrap catalog-section" aria-labelledby="trees-title">
-    <div className="section-heading catalog-heading"><div><span className="overline">나무팜 묘목 안내</span><h2 id="trees-title" tabIndex={-1}>어떤 나무를 찾으세요?</h2></div><p className="catalog-direct-note">찾는 묘목이 없다면, 견적 요청란에 <a href="#quote">묘목 이름을 직접 적어주세요.</a></p></div>
+    <div className="section-heading catalog-heading"><div><span className="overline">나무팜 묘목 안내</span><h2 id="trees-title" tabIndex={-1}>어떤 나무를 찾으세요?</h2></div><p className="catalog-direct-note"><span className="catalog-direct-desktop">찾는 묘목이 없다면, 견적 요청란에 </span><span className="catalog-direct-mobile">목록에 없다면 </span><a href="#quote">묘목 이름을 직접 적어주세요.</a></p></div>
     <div className="catalog-layout" data-purpose={mode === "purpose" ? purpose : undefined}><div className="catalog-main">
       <div className="catalog-search-panel">
         <label className="search-label" htmlFor="catalog-search">묘목 이름·초성 검색</label>
