@@ -328,6 +328,8 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
     var trackingInput by rememberSaveable { mutableStateOf("") }
     var deliveryTarget by remember { mutableStateOf<OrderEntity?>(null) }
     var quoteToConfirmPayment by remember { mutableStateOf<QuoteEntity?>(null) }
+    var convertingQuote by remember { mutableStateOf<String?>(null) }
+    val activeNow by rememberUpdatedState(isActive)
     var showQuoteDetailDialog by remember { mutableStateOf(false) }
     var showQuickQuoteDialog by remember { mutableStateOf(false) }
 
@@ -366,7 +368,16 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
 
 
     LaunchedEffect(dashboardTarget, isActive) {
-        if (isActive && dashboardTarget in listOf("shipping", "today", "month")) {
+        if (isActive && dashboardTarget == "direct-quote") {
+            // An existing cart is resumed on the selling screen, never reset.
+            if (uiState.estimateCart.isEmpty()) { viewModel.resetInput(); showQuickQuoteDialog = true }
+            onDashboardOpened()
+        } else if (isActive && dashboardTarget == "saved-quotes") {
+            savedQuoteSearch = ""
+            viewModel.loadTodayData()
+            showTodayQuotesDialog = true
+            onDashboardOpened()
+        } else if (isActive && dashboardTarget in listOf("shipping", "today", "month")) {
             orderSearch = ""
             orderFilter = if (dashboardTarget == "shipping") 1 else 0
             dashboardPeriod = if (dashboardTarget == "shipping") "all" else dashboardTarget.orEmpty()
@@ -1416,6 +1427,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Button(
+                            enabled = convertingQuote == null,
                             onClick = {
                                 quoteToConfirmPayment = quote
                             },
@@ -1423,10 +1435,11 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                             colors = ButtonDefaults.buttonColors(containerColor = NamuColors.primary),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("입금확인", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(if (convertingQuote == quote.quoteNumber) "저장 중…" else "입금확인", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
 
                         Button(
+                            enabled = convertingQuote == null,
                             onClick = {
                                 quoteToDelete = quote
                                 showDeleteQuoteConfirm = true
@@ -1792,15 +1805,25 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         AlertDialog(onDismissRequest = { quoteToConfirmPayment = null },
             title = { Text("입금확인") },
             text = { Text("실제 입금된 금액 ${String.format("%,d", quote.totalPrice)}원을 확인했나요?\n확인하면 이 견적을 주문으로 전환합니다.") },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { TextButton(enabled = convertingQuote == null, onClick = {
                 quoteToConfirmPayment = null
-                viewModel.convertQuoteToOrder(quote, context)
-                showQuoteDetailDialog = false
-                showTodayQuotesDialog = false
-                orderSearch = ""
-                orderFilter = 0
-                dashboardPeriod = "all"
-                showTodayOrdersDialog = true
+                convertingQuote = quote.quoteNumber
+                viewModel.convertQuoteToOrder(quote, context) { savedNumber ->
+                    convertingQuote = null
+                    // Stay on the quote when the local transaction failed. If the user
+                    // left this dialog, do not unexpectedly open another screen.
+                    if (savedNumber != null && activeNow && showQuoteDetailDialog &&
+                        selectedQuote?.quoteNumber == quote.quoteNumber) {
+                        showQuoteDetailDialog = false
+                        showTodayQuotesDialog = false
+                        orderSearch = savedNumber
+                        orderFilter = 0
+                        dashboardPeriod = "all"
+                        showTodayOrdersDialog = true
+                        selectedOrder = viewModel.uiState.value.todayOrders.singleOrNull { it.orderNumber == savedNumber }
+                        showOrderDetailDialog = selectedOrder != null
+                    }
+                }
             }) { Text("입금확인") } },
             dismissButton = { TextButton(onClick = { quoteToConfirmPayment = null }) { Text("취소") } })
     }

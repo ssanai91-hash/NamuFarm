@@ -632,8 +632,9 @@ class ManagementViewModel(
             _uiState.update { it.copy(message = "입금확인 주문 기기 저장 · $orderNumber · 매매 동기화로 서버 반영을 확인해주세요.") }
         }
 
-    fun convertQuoteToOrder(quote: QuoteEntity, context: Context) {
+    fun convertQuoteToOrder(quote: QuoteEntity, context: Context, onLocalResult: (String?) -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
+            var savedNumber: String? = null
             try {
                 val engine = checkNotNull(syncManager.orders)
                 var skipped: List<String> = emptyList()
@@ -656,8 +657,11 @@ class ManagementViewModel(
                 attemptInventorySync(notice)
                 refreshLocalState()
                 _uiState.update { it.copy(message = "기기 주문 저장 · ${order.orderNumber}\n주문 서버 반영 대기 · 매매 동기화로 확인해주세요.$notice") }
+                savedNumber = order.orderNumber
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { _uiState.update { it.copy(message = e.message ?: "주문과 전송 대기를 보관합니다.") } }
+            // UI notification after the existing transaction and local list refresh only.
+            withContext(Dispatchers.Main) { onLocalResult(savedNumber) }
         }
     }
 

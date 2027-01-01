@@ -50,7 +50,7 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
         if (page == 4 && stock.estimateCart.isNotEmpty()) showMoveToManagementConfirm = true
         else move(page)
     }
-    BackHandler(enabled = pager.currentPage != 0) { move(0) }
+    BackHandler(enabled = pager.currentPage != 0) { dashboardTarget = null; move(0) }
     // Swiping to the farm page uses the same unsent-cart confirmation as tapping its tab.
     LaunchedEffect(pager.currentPage) {
         if (pager.currentPage == 4 && stock.estimateCart.isNotEmpty()) {
@@ -79,7 +79,7 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
                                     else -> 0
                                 }
                                 NavigationBarItem(selected = pager.currentPage == index,
-                                    onClick = { requestMove(index) },
+                                    onClick = { dashboardTarget = null; requestMove(index) },
                                     icon = {
                                         BadgedBox(badge = { if (count > 0) Badge(containerColor = NamuColors.danger,
                                             contentColor = NamuColors.onPrimary) { Text("$count", fontSize = 14.sp) } }) {

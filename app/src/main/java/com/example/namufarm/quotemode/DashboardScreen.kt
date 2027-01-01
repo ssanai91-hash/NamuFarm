@@ -155,6 +155,11 @@ internal fun DashboardScreen(inbox: InitialQuoteUiState, inquiry: CustomerInquir
         Text(syncStatus, color = if (duplicates || management.dashboardPaymentReadError || inbox.message?.isError == true || management.lastSyncError != null || management.orderReadError != null) NamuColors.dashboardRed else NamuColors.dashboardGreen, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Text("최근 확인  견적 ${syncTime(inbox.lastSyncAt)} · 문의 ${syncTime(inquiry.lastSyncAt)}\n관리 ${syncTime(management.lastMasterSyncAt)}",
             color = NamuColors.dashboardMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DashboardShortcut(if (management.estimateCart.isNotEmpty()) "견적 이어서" else "직접 견적",
+                Modifier.weight(1f)) { onOpen("direct-quote") }
+            DashboardShortcut("저장 견적", Modifier.weight(1f)) { onOpen("saved-quotes") }
+        }
         Text("입금 대기는 확정된 웹 견적 기준", color = NamuColors.dashboardMuted, fontSize = 12.sp)
     }
 }
@@ -177,5 +182,16 @@ private fun DashboardAmount(title: String, value: String, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, color = NamuColors.dashboardMuted, fontSize = 16.sp, modifier = Modifier.weight(1f))
         Text(value, fontWeight = FontWeight.Bold, color = NamuColors.dashboardText, fontSize = 21.sp)
+    }
+}
+
+@Composable
+private fun DashboardShortcut(title: String, modifier: Modifier, onOpen: () -> Unit) {
+    Surface(modifier.heightIn(min = 48.dp).clickable(onClick = onOpen),
+        shape = RoundedCornerShape(10.dp), color = NamuColors.dashboardTile,
+        border = androidx.compose.foundation.BorderStroke(1.dp, NamuColors.dashboardLine)) {
+        Box(Modifier.padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+            Text(title, color = NamuColors.dashboardGreen, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
     }
 }

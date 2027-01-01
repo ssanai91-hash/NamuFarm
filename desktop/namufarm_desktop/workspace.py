@@ -5265,6 +5265,16 @@ class SellerWindow(MainWindow):
             inner.addWidget(value)
             self.dashboard_values[key] = value
             layout.addWidget(row)
+        shortcuts = QHBoxLayout()
+        self.dashboard_manual_quote = button("+ 직접 견적", self.new_manual_quote, True)
+        self.dashboard_manual_quote.setMinimumHeight(48)
+        self.dashboard_manual_quote.setToolTip("기존 견적 작성 창을 바로 엽니다.")
+        self.dashboard_shipping_shortcut = button("송장 관리", self.open_dashboard_shipping)
+        self.dashboard_shipping_shortcut.setMinimumHeight(48)
+        self.dashboard_shipping_shortcut.setToolTip("주소 확인 및 배송 준비가 끝난 주문의 송장 목록을 엽니다.")
+        shortcuts.addWidget(self.dashboard_manual_quote, 1)
+        shortcuts.addWidget(self.dashboard_shipping_shortcut, 1)
+        layout.addLayout(shortcuts)
         self.dashboard_sync = label("로컬 자료 확인 전", wrap=True)
         self.dashboard_sync.setStyleSheet("color:#ABB5BD;font-size:16px;")
         layout.addWidget(self.dashboard_sync)
@@ -5361,7 +5371,19 @@ class SellerWindow(MainWindow):
             status += f" · 저장 확인 {summary.get('writePending', total_pending):,}건 · 결과 확인 {summary.get('resultPending', 0):,}건"
             status += "\n최근 서버 반영: " + self.last_sync_label.text()
         self.dashboard_sync.setText(status)
+        self.dashboard_manual_quote.setEnabled(bool(self.manager and not self.task and not getattr(self, "demo_mode", False)))
+        self.dashboard_shipping_shortcut.setEnabled(available)
         self.dashboard_sync.setStyleSheet("color:" + ("#F49797" if duplicate_orders or self._last_storage_transfer_error or self.data.get("copyError") else "#ABB5BD") + ";font-size:16px;")
+
+    def open_dashboard_shipping(self):
+        if self.tracking_input.isModified() and self.tracking_input.text().strip():
+            self.navigate(self.PAGE_SHIPPING)
+            self.message.setText("입력 중인 송장번호를 유지했습니다.")
+            return
+        self.shipping_search.clear()
+        self.shipping_filter.setCurrentIndex(0)
+        self.shipping_period.set_key("all")
+        self.navigate(self.PAGE_SHIPPING)
 
     def open_dashboard_item(self, key):
         if key == "requests":
@@ -5959,13 +5981,17 @@ class SellerWindow(MainWindow):
         self.shipping_filter.setCurrentIndex(0)
         self.shipping_search.setText(number)
         self.refresh_shipping()
-        for index, row in enumerate(self.shipping_rows):
-            if row["metadata"]["orderNumber"] == number:
-                self.shipping_table.clearSelection()
-                self.shipping_table.selectRow(index)
-                self.navigate(self.PAGE_SHIPPING)
-                self.tracking_input.setFocus()
-                return True
+        matches = [index for index, row in enumerate(self.shipping_rows)
+                   if row["metadata"]["orderNumber"] == number]
+        if len(matches) == 1:
+            self.shipping_table.clearSelection()
+            self.shipping_table.selectRow(matches[0])
+            self.navigate(self.PAGE_SHIPPING)
+            self.tracking_input.setFocus()
+            return True
+        if len(matches) > 1:
+            self.shipping_table.clearSelection()
+            self.message.setText("같은 주문번호의 배송자료가 여러 건입니다. 연결을 확인해주세요.")
         return False
 
     def sale_next_action(self):
@@ -6413,12 +6439,14 @@ class SellerWindow(MainWindow):
         self.sale_period.set_key("all")
         self.sale_search.setText(number)
         self.refresh_sales()
-        index = next((i for i, row in enumerate(self.sale_rows)
-                      if row["metadata"]["orderNumber"] == number), None)
+        matches = [i for i, row in enumerate(self.sale_rows)
+                   if row["metadata"]["orderNumber"] == number]
         self.sale_table.clearSelection()
         self.sale_table.setCurrentCell(-1, -1)
-        if index is not None:
-            self.sale_table.selectRow(index)
+        if len(matches) == 1:
+            self.sale_table.selectRow(matches[0])
+        elif len(matches) > 1:
+            self.message.setText("같은 주문번호의 판매자료가 여러 건입니다. 연결을 확인해주세요.")
         self.navigate(self.PAGE_SALES)
 
     def edit_shipping_order(self):
