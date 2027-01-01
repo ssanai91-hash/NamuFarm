@@ -163,7 +163,15 @@ function cancelConfirmedDelivery_(body){
   return lock_(()=>{
     const record=confirmedRecord_(body.requestId),raw=JSON.parse(record.row[15]),state=confirmedState_(raw);
     assert_(raw.quoteVersion,'UPGRADE_REQUIRED');confirmedCheck_(state,body);
-    assert_(state.delivery && state.delivery.id===body.deliveryId && state.delivery.state==='reserved','CONFLICT');
+    assert_(state.delivery && state.delivery.id===body.deliveryId,'CONFLICT');
+    // No provider call can start before the delivery journal is persisted.
+    // A partial external confirmation may also have written its SENT journal
+    // while the quote still says reserved; never cancel that delivery.
+    const journal=namedSheet_(QUOTE_DELIVERY_SHEET,QUOTE_DELIVERY_HEADERS,true);
+    assert_(!namedRows_(journal,10).some(row=>row[0]===body.deliveryId),'CONFLICT');
+    if(state.delivery.state==='cancelled')return {quote:quoteResponseRow_(record.row),duplicate:true};
+    assert_(state.delivery.state==='reserved' ||
+      (state.delivery.mode==='server' && state.delivery.state==='sending'),'CONFLICT');
     state.delivery.state='cancelled';return {quote:confirmedWrite_(record,raw)};
   });
 }
@@ -178,13 +186,22 @@ function confirmedStartSend_(body,channel){
   const normalize=value=>channel==='sms'?String(value||'').replace(/\D/g,''):String(value||'').trim();
   assert_(expected && normalize(expected)===normalize(channel==='sms'?body.recipientPhone:body.recipientEmail),'CONFLICT');
   assert_(!state.payment && state.delivery && state.delivery.id===body.deliveryId && state.delivery.mode==='server' &&
-    state.delivery.channel===channel && state.delivery.state==='reserved','CONFLICT');
-  state.delivery.state='sending';state.delivery.payloadFingerprint=quoteDeliveryFingerprint_(body,channel);confirmedWrite_(record,raw);
+    state.delivery.channel===channel,'CONFLICT');
+  const fingerprint=quoteDeliveryFingerprint_(body,channel);
+  // quoteDelivery_ calls this only under the lock after finding NO journal.
+  // Retry the exact pre-journal write, not an ambiguous provider submission.
+  if(state.delivery.state==='sending'){
+    assert_(state.delivery.payloadFingerprint===fingerprint,'CONFLICT');return;
+  }
+  assert_(state.delivery.state==='reserved','CONFLICT');
+  state.delivery.state='sending';state.delivery.payloadFingerprint=fingerprint;confirmedWrite_(record,raw);
 }
 function confirmedFinishSend_(requestId,id,channel,result,deliveryState){
   if(!requestId || !['sms','email'].includes(channel))return;
-  const record=confirmedRecord_(requestId),raw=JSON.parse(record.row[15]),state=raw.quoteVersion;
-  if(!state)return;
+  const record=confirmedRecord_(requestId,true),raw=JSON.parse(record.row[15]),state=raw.quoteVersion;
+  // The journal remains the send result even if retention closed the quote.
+  // Never reopen expired customer data to repair a delivery status.
+  if(!state || raw.expired || Date.parse(String(record.row[2]))+QUOTE_RETENTION_MS<=Date.now())return;
   // A late retry of an older completed send must never replace the current job.
   if(!state.delivery || state.delivery.id!==id)return;
   const next=deliveryState==='REJECTED'?'failed':channel==='sms'?'pending':'sent';
