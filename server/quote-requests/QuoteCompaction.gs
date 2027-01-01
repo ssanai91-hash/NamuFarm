@@ -89,7 +89,20 @@ function quoteSyncV2_(body,snapshot){
     let floor=0,highest=0;
     const all=[];
     records.forEach(record=>{
-      const row=quoteResponseRow_(record.row);highest=Math.max(highest,row.sequence);
+      const sequence=Number(record.row[1]);highest=Math.max(highest,sequence);
+      // Already consumed delta rows cannot appear in this response. Their
+      // minimal expiry metadata is sufficient for the retention floor; skip
+      // full customer/pricing validation and response conversion for them.
+      // Snapshots and all new rows keep the original validation path.
+      if(!snapshot && sequence<=base){
+        const raw=JSON.parse(record.row[15]),expires=Date.parse(String(record.row[2]))+QUOTE_RETENTION_MS;
+        if(raw.expired===true || expires<=Date.now()){
+          const closed=raw.closedAt || new Date(expires).toISOString();
+          if(Date.parse(closed)<recent)floor=Math.max(floor,sequence);
+        }
+        return;
+      }
+      const row=quoteResponseRow_(record.row);
       if(row.expired){
         const raw=JSON.parse(record.row[15]),closed=raw.closedAt || new Date(Date.parse(row.createdAt)+QUOTE_RETENTION_MS).toISOString();
         if(Date.parse(closed)<recent){floor=Math.max(floor,row.sequence);return;}

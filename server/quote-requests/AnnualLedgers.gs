@@ -82,7 +82,12 @@ function annualActiveBook_(kind,year){
   const registry=JSON.parse(props.getProperty('TWO_BOOK_REGISTRY')||'{}');
   if(registry[key]){
     const book=SpreadsheetApp.openById(registry[key].id);
-    annualEnsureTabs_(book,kind);return book;
+    // Order writes already validate the destination month; saleRecords_ checks
+    // all registered month headers for cross-year identity and sync. Do not
+    // repeat 12 header reads on each web order write. Owner preparation still
+    // verifies/initializes every month.
+    if(!NAMUFARM_WEB_REQUEST || kind!=='order')annualEnsureTabs_(book,kind);
+    return book;
   }
   assert_(!NAMUFARM_WEB_REQUEST,'NOT_READY');
   const tokenKey='TWO_BOOK_CREATE_'+kind+'_'+year;
