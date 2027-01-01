@@ -276,6 +276,28 @@ function salePersonal_(value,meta) {
   if(value.quoteDocumentJson){const doc=JSON.parse(value.quoteDocumentJson);assert_(doc.sourceQuoteNumber===order.sourceQuoteNumber && doc.customerPhone===order.customerPhone && doc.supplyAmount===meta.totalPrice && doc.taxAmount===meta.taxAmount);}
   return normalizedPersonal_(value);
 }
+// This is the existing desktop shipping-note convention, not a new sheet column.
+const SALE_TRACKING_PREFIX='[로젠택배 송장] ';
+function saleTrackingMarkers_(order){
+  return String(order && order.note || '').split(/\r\n|[\r\n\u0085\u2028\u2029]/)
+    .filter(line=>line.startsWith(SALE_TRACKING_PREFIX)).map(line=>line.slice(SALE_TRACKING_PREFIX.length));
+}
+function saleTrackingGuard_(personal,meta,records,existing){
+  const markers=saleTrackingMarkers_(personal.order);
+  const old=existing?JSON.parse(existing.row[16]||'{}').personalData:null;
+  // Preserve already stored legacy or malformed notes on unrelated updates.
+  if(old && canonical_(markers)===canonical_(saleTrackingMarkers_(old.order)))return;
+  if(!markers.length && (!old || !saleTrackingMarkers_(old.order).length))return;
+  assert_(['입금확인','배송확인'].includes(meta.status),'CONFLICT');
+  assert_(markers.length<=1 && (!markers.length || /^[0-9]{11}$/.test(markers[0])),'INVALID');
+  if(!markers.length)return;
+  const number=markers[0];
+  records.forEach(record=>{
+    if(record.row[0]===meta.orderNumber || !record.row[16])return;
+    const other=JSON.parse(record.row[16]).personalData;
+    if(other)assert_(!saleTrackingMarkers_(other.order).includes(number),'CONFLICT');
+  });
+}
 function saveSale_(body) {
   assert_(UUID_PATTERN.test(body.eventId)); const meta=saleMetadata_(body.metadata);
   const plain=body.personalData!==undefined;
@@ -323,6 +345,7 @@ function saveSale_(body) {
         assert_(meta.updatedAt>=previous.updatedAt,'CONFLICT');
         ['paidAt','deliveredAt','completedAt'].forEach(k=>{if(previous[k]>0)assert_(previous[k]===meta[k],'CONFLICT');});
       }else assert_(meta.revision===1 && ['입금확인','구매확정','주문취소'].includes(meta.status),'CONFLICT');
+      if(plain)saleTrackingGuard_(personal,meta,records,i<0?null:records[i]);
       // Check that the destination can accept the first order before creating
       // its durable source binding or advancing the sale sequence.
       const sheet=i<0?newSaleSheet_(meta):records[i].sheet;
