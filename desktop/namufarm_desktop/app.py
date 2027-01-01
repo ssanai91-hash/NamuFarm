@@ -1198,7 +1198,7 @@ def main():
     app.setStyleSheet(workspace_style())
     from .workspace import SellerWindow
     window = SellerWindow()
-    # Fit the normal window to the available desktop, including display scaling.
+    # SellerWindow uses a fixed FHD client area, with a smaller-screen fallback.
     window.show()
     if "--self-check" in sys.argv:
         app.processEvents()

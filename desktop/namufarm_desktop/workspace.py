@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox
     QSizePolicy, QStyle, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget, QSpinBox)
 
 from . import __version__
-from .ui_theme import (align_table, fit_window, scroll_dialog, scroll_page, workspace_style,
+from .ui_theme import (align_table, fit_fhd_workspace, scroll_dialog, scroll_page, workspace_style,
                        CustomerDelegate, StatusDelegate, customer_reference, CompactDateDelegate,
                        NavigationButton, CellWidgetDelegate, QuoteRemarksDelegate, RequestQuoteDelegate, SequenceDelegate, TOKENS, CATEGORY, SALES_STAGES, StageCards, status_badge, size_table_to_rows, collapsible, quote_workbench_style,
                        work_window_header, set_button_tier)
@@ -4172,8 +4172,7 @@ class SellerWindow(MainWindow):
         self._list_limits = {"draft": 50, "sale": 50, "shipping": 50}
         super().__init__(vault_path)
         self.setWindowTitle(f"나무팜 판매관리 | Ver {__version__}")
-        self.setMinimumSize(1000, 620)
-        fit_window(self, 1920, 1080)
+        fit_fhd_workspace(self)
         self.setStyleSheet(STYLE)
         old_root = self.takeCentralWidget()
         old_pages = []
@@ -4264,7 +4263,7 @@ class SellerWindow(MainWindow):
             if category:
                 widget.setProperty("category", category)
             widget.setCheckable(True)
-            widget.setMinimumHeight(56)
+            widget.setMinimumHeight(52)
             self.nav.append(widget)
             row = QWidget()
             row.setObjectName("navRow")
@@ -4290,7 +4289,7 @@ class SellerWindow(MainWindow):
         self.sidebar_scroll.setObjectName("sidebarScroll")
         self.sidebar_scroll.setWidgetResizable(True)
         self.sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.sidebar_scroll.setFixedWidth(280)
+        self.sidebar_scroll.setFixedWidth(264)
         self.sidebar_scroll.setWidget(sidebar)
         outer.addWidget(self.sidebar_scroll)
         content = QWidget()
@@ -4305,7 +4304,7 @@ class SellerWindow(MainWindow):
         self.page_summary.hide()
         self.page_header = QFrame()
         self.page_header.setObjectName("pageHeader")
-        self.page_header.setMinimumHeight(68)
+        self.page_header.setMinimumHeight(64)
         header = QHBoxLayout(self.page_header)
         self.page_header_layout = header
         header.setContentsMargins(16, 8, 16, 8)
@@ -4418,10 +4417,9 @@ class SellerWindow(MainWindow):
         self.ui_settings = QSettings("NamuFarm", "NamuFarmDesktop")
         self.large_font_check.setChecked(self.ui_settings.value("ui/largeFont", False, type=bool))
         self.large_font_check.toggled.connect(self.apply_design_scale)
-        self.apply_design_scale(self.large_font_check.isChecked())
         for widget in self.findChildren(type(self.request_table)):
             polish_table(widget)
-        self.configure_request_columns()
+        self.apply_design_scale(self.large_font_check.isChecked())
         self.save_button.setObjectName("primary")
         self.next_button.setObjectName("primary")
         # 판매·고객 관리는 목록 + 전용 팝업으로 동작합니다. 기존 내장 편집기는
@@ -4470,7 +4468,9 @@ class SellerWindow(MainWindow):
         self.connect_button.setToolTip("PC 연결을 확인하고 견적요청·확정견적을 받습니다. 전체 자료는 전체 동기화를 이용하세요.")
         for search in (self.draft_search, self.sale_search, self.shipping_search,
                        self.farms_page.search, self.species_page.search, self.inquiries_page.search):
-            search.setFixedWidth(340)
+            search.setMinimumWidth(180)
+            search.setMaximumWidth(340)
+            search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             search.addAction(ui_icon("search", TOKENS["muted"]), QLineEdit.ActionPosition.LeadingPosition)
         self.export_button.setText("선택 주문 로젠 XLS 저장")
         self.report_export_button.setText("엑셀 저장")
@@ -4507,19 +4507,25 @@ class SellerWindow(MainWindow):
         style = workspace_style(large, compact)
         app.setStyleSheet(style)
         self.setStyleSheet(style)
-        self.sidebar_scroll.setFixedWidth((264 if narrow else 296) + (20 if large else 0))
-        self.sidebar.layout().setSpacing(6 if compact else 10)
-        self.sidebar.layout().setContentsMargins(12 if compact else 16, 16 if compact else 24,
-                                                12 if compact else 16, 16 if compact else 24)
-        self.brand_panel.layout().setContentsMargins(8, 12, 8, 12)
-        nav_height = (52 if large else 48) if compact else (60 if large else 56)
+        self.sidebar_scroll.setFixedWidth((248 if narrow else 264) + (20 if large else 0))
+        self.sidebar.layout().setSpacing(6 if compact else 8)
+        self.sidebar.layout().setContentsMargins(12, 16, 12, 16)
+        self.brand_panel.layout().setContentsMargins(8, 10, 8, 10)
+        nav_height = (52 if large else 48) if compact else (56 if large else 52)
         for nav in self.nav:
             nav.setMinimumHeight(nav_height)
-        margin = 16 if compact else 24
-        self.page_content_layout.setContentsMargins(margin, 0, margin, 0)
-        self.page_content_layout.setSpacing(12)
-        self.page_header_layout.setSpacing(12)
-        self.transfer_buttons.setDirection(QBoxLayout.Direction.TopToBottom if stacked_tools or large
+        self.page_content_layout.setContentsMargins(16, 0, 16, 0)
+        self.page_content_layout.setSpacing(10)
+        self.page_header_layout.setSpacing(10)
+        header_height = 52 if large else 48
+        self.page_header.setMinimumHeight(header_height + 16)
+        for widget in (self.sync_button, self.full_sync_button, *self.page_action_widgets.values()):
+            widget.setFixedHeight(header_height)
+        self.request_count_pill.setFixedHeight(header_height)
+        self.request_search.setFixedHeight(header_height)
+        self.update_request_header_height()
+        # At FHD, keep both server actions on one line even in large-font mode.
+        self.transfer_buttons.setDirection(QBoxLayout.Direction.TopToBottom if stacked_tools
                                            else QBoxLayout.Direction.LeftToRight)
         self.sales_toolbar.setDirection(QBoxLayout.Direction.TopToBottom if stacked_tools
                                         else QBoxLayout.Direction.LeftToRight)
@@ -4529,6 +4535,12 @@ class SellerWindow(MainWindow):
             if hasattr(widget, "fit_columns"):
                 widget.fit_columns()
         self.configure_request_columns()
+        # Two-line customer cells retain extra space; single-line shipping can be denser.
+        for table_widget, normal_height in ((self.draft_table, 56), (self.sale_table, 56), (self.shipping_table, 48)):
+            row_height = normal_height + (4 if large else 0)
+            header = table_widget.verticalHeader()
+            header.setMinimumSectionSize(row_height)
+            header.setDefaultSectionSize(row_height)
         self.draft_table.set_column_layout(
             ((3, 2, 174), (1, .5, 112), (7, 3, 150), (8, 1, 108), (9, .5, 76)) if compact else
             ((3, 2, 215), (1, .5, 140), (7, 3, 235), (8, 1, 155), (9, .5, 100)))
@@ -4622,17 +4634,18 @@ class SellerWindow(MainWindow):
         self.request_header_group.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.request_header_group.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.request_header_group.setMinimumWidth(0)
-        self.request_header_group.setFixedHeight(56)
+        self.request_header_group.setFixedHeight(48)
         self.request_header_group.horizontalScrollBar().rangeChanged.connect(
-            lambda minimum, maximum: self.request_header_group.setFixedHeight(70 if maximum > 0 else 56))
+            lambda _minimum, _maximum: self.update_request_header_height())
         request_header = QWidget()
         header_row = QHBoxLayout(request_header)
         header_row.setContentsMargins(0, 0, 0, 0)
         header_row.setSpacing(12)
         header_row.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         count_pill = QFrame()
+        self.request_count_pill = count_pill
         count_pill.setObjectName("requestCountPill")
-        count_pill.setFixedHeight(56)
+        count_pill.setFixedHeight(48)
         pill_row = QHBoxLayout(count_pill)
         pill_row.setContentsMargins(14, 0, 14, 0)
         pill_row.setSpacing(8)
@@ -4647,7 +4660,7 @@ class SellerWindow(MainWindow):
         self.request_search.setObjectName("requestHeaderSearch")
         self.request_search.setMinimumWidth(180)
         self.request_search.setMaximumWidth(16777215)
-        self.request_search.setFixedHeight(56)
+        self.request_search.setFixedHeight(48)
         self.request_search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.request_search.addAction(ui_icon("search", TOKENS["muted"]), QLineEdit.ActionPosition.LeadingPosition)
         header_row.addWidget(self.request_search, 1)
@@ -4673,7 +4686,7 @@ class SellerWindow(MainWindow):
         self.manual_quote_button.setObjectName("primary")
         self.header_actions.addWidget(self.manual_quote_button)
         self.request_detail_primary = button("견적 작성하기 →", self.request_quote_button.click, True)
-        self.request_detail_primary.setFixedHeight(54)
+        self.request_detail_primary.setMinimumHeight(52)
         self.request_detail_delete = button("요청 삭제", self.delete_button.click)
         self.request_detail_delete.setObjectName("requestDetailDelete")
         self.request_detail_delete.setProperty("role", "danger")
@@ -4684,6 +4697,13 @@ class SellerWindow(MainWindow):
         self.request_detail.footer.addLayout(footer_row)
         self.request_table.itemSelectionChanged.connect(self.refresh_request_detail)
         self.refresh_request_detail()
+
+    def update_request_header_height(self):
+        if not hasattr(self, "request_count_pill"):
+            return
+        bar = self.request_header_group.horizontalScrollBar()
+        extra = bar.sizeHint().height() + 2 if bar.maximum() > 0 else 0
+        self.request_header_group.setFixedHeight(self.request_count_pill.height() + extra)
 
     def refresh_request_detail(self):
         if not hasattr(self, "request_detail"):
@@ -4942,7 +4962,7 @@ class SellerWindow(MainWindow):
             tools.addWidget(widget)
         layout.addLayout(bar)
         self.state_filter.hide()
-        self.sale_search.setFixedWidth(340)
+        self.sale_search.setMaximumWidth(340)
         tabs, self.sales_filters = self.filter_buttons(
             (("입금확인", "입금확인"), ("배송준비", "배송준비"), ("송장등록", "송장등록"),
              ("배송완료", "배송완료"), ("전체", "전체 상태")), self.set_sales_filter)

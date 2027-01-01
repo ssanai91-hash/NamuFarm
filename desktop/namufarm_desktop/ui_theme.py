@@ -104,7 +104,7 @@ def _theme(css, large=False, compact=False):
     values = {**TOKENS, **{key: str(value + (2 if large else 0)) for key, value in
               {"body": 15, "small": 14, "title": 22, "section": 17, "action": 16, "total": 26, "detail": 20, "brand": 20, "count": 28}.items()},
               "control-height": str(48 if large else 44),
-              "nav-height": str((52 if large else 48) if compact else (60 if large else 56))}
+              "nav-height": str((52 if large else 48) if compact else (56 if large else 52))}
     for key, value in values.items():
         css = css.replace("@" + key + "@", value)
     return css
@@ -113,7 +113,7 @@ def _theme(css, large=False, compact=False):
 def request_view_style(large=False):
     """Scoped customer-card presentation; no sales or shared-detail selectors."""
     css = """
-QFrame#requestCountPill{background:#202D3D;border:2px solid #8DB6F5;border-radius:28px;}
+QFrame#requestCountPill{background:#202D3D;border:2px solid #8DB6F5;border-radius:24px;}
 QFrame#requestCountPill QLabel{background:transparent;border:0;}
 QFrame#requestCountPill QLabel#requestCountDot{background:#8DB6F5;border-radius:5px;}
 QLabel#requestCountTitle{font-size:@request-title@px;font-weight:700;color:#A5C9FA;}
@@ -651,7 +651,7 @@ class StageCards(QWidget):
         card.setStyleSheet(f"QFrame#stageCard{{background:{solid};border:0;border-radius:14px;}}"
                            f"QFrame#stageCard QLabel{{color:{on};background:transparent;}}")
         box = QVBoxLayout(card)
-        box.setContentsMargins(18, 14, 18, 14)
+        box.setContentsMargins(16, 10, 16, 10)
         box.setSpacing(2)
         heading = QLabel(title, card)
         heading.setObjectName("stageCardHeading")
@@ -803,6 +803,28 @@ def align_table(widget):
             if not item.toolTip():
                 item.setToolTip(item.text())
             widget.horizontalHeaderItem(column).setTextAlignment(alignment | Qt.AlignmentFlag.AlignVCenter)
+
+
+# FHD desktop canvas, with space for the Windows taskbar and native window frame.
+# Qt dimensions are logical pixels; smaller work areas keep the existing compact layout.
+FHD_CLIENT_WIDTH = 1904
+FHD_CLIENT_HEIGHT = 992
+
+
+def fit_fhd_workspace(window):
+    """Fixed FHD-sized client; never enlarge to fill QHD/4K or hide the taskbar."""
+    window.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, False)
+    screen = window.screen() or QApplication.primaryScreen()
+    width, height = FHD_CLIENT_WIDTH, FHD_CLIENT_HEIGHT
+    if screen:
+        available = screen.availableGeometry()
+        width = max(1, min(width, available.width() - 16))
+        height = max(1, min(height, available.height() - 48))
+        window.setFixedSize(width, height)
+        window.move(available.x() + max(0, (available.width() - width - 16) // 2),
+                    available.y() + max(0, (available.height() - height - 48) // 2))
+    else:
+        window.setFixedSize(width, height)
 
 
 def fit_window(window, width, height):
