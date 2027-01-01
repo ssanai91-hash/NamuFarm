@@ -58,6 +58,16 @@ object NamuColors {
     /** Selected tab on a tinted track. */
     val raised get() = pick(0xFFFFFFFF, 0xFF33453B)
     val soft get() = pick(0xFFEEF5F0, 0xFF1D2A1F)
+    // The V2 work-summary panel has its own dark palette, independent of the saved app theme.
+    val dashboardBackground = Color(0xFF1B1B1B)
+    val dashboardTile = Color(0xFF24282D)
+    val dashboardText = Color(0xFFF2F4F3)
+    val dashboardMuted = Color(0xFFBDC5C7)
+    val dashboardGreen = Color(0xFF89C79B)
+    val dashboardBlue = Color(0xFF81B6FF)
+    val dashboardAmber = Color(0xFFF3C377)
+    val dashboardRed = Color(0xFFF49797)
+    val dashboardLine = Color(0xFF39414A)
     const val LOW_STOCK = 20
 }
 

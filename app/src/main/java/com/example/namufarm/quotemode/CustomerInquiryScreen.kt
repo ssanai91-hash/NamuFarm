@@ -50,13 +50,17 @@ private val White get() = NamuColors.surface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CustomerInquiryScreen(viewModel: CustomerInquiryViewModel) {
+fun CustomerInquiryScreen(viewModel: CustomerInquiryViewModel, dashboardTarget: String? = null,
+                          onDashboardOpened: () -> Unit = {}) {
     val state by viewModel.state.collectAsState()
     var filter by rememberSaveable { mutableStateOf("open") }
     var search by rememberSaveable { mutableStateOf("") }
     var visible by rememberSaveable { mutableIntStateOf(50) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(dashboardTarget) {
+        if (dashboardTarget == "inquiries") { filter = "open"; search = ""; visible = 50; onDashboardOpened() }
+    }
     val lifecycle = LocalLifecycleOwner.current
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) viewModel.reloadLocal() }

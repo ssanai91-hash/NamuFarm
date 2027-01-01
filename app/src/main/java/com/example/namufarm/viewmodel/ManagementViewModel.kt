@@ -81,7 +81,8 @@ data class ManagementUiState(
     val inputQuality: String = "상묘",
     val inputQuantity: Int = 0,
     val inputWholesale: Int = 0,
-    val inputRetail: Int = 0
+    val inputRetail: Int = 0,
+    val dashboardOrdersReady: Boolean = false
 ) {
     // Adapt legacy feedback at the presentation boundary without changing save/sync outcomes.
     val feedback: NamuMessage? get() = message?.let {
@@ -265,6 +266,7 @@ class ManagementViewModel(
                 },
                 todayQuotes = quotes,
                 todayOrders = orders,
+                dashboardOrdersReady = visibleResult.isSuccess,
                 orderReadError = visibleResult.exceptionOrNull()?.let { "주문 연결 기록 확인 필요 · 기기 원본은 보관됩니다." },
                 orderLabels = allOrders.associate { it.orderNumber to (syncManager.orders?.displayNumber(it.orderNumber) ?: it.orderNumber) },
                 orderServerLabels = runCatching { syncManager.orders?.feedback(allOrders).orEmpty() }

@@ -297,7 +297,8 @@ private fun buildSpecText(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: () -> Unit, isActive: Boolean = true) {
+fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: () -> Unit, isActive: Boolean = true,
+                      dashboardTarget: String? = null, onDashboardOpened: () -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsState()
     var showAllStock by rememberSaveable { mutableStateOf(true) }
     var stockSearch by rememberSaveable { mutableStateOf("") }
@@ -322,6 +323,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
     var savedQuoteSearch by rememberSaveable { mutableStateOf("") }
     var orderSearch by rememberSaveable { mutableStateOf("") }
     var orderFilter by rememberSaveable { mutableIntStateOf(0) }
+    var dashboardPeriod by rememberSaveable { mutableStateOf("all") }
     var trackingTarget by remember { mutableStateOf<OrderEntity?>(null) }
     var trackingInput by rememberSaveable { mutableStateOf("") }
     var deliveryTarget by remember { mutableStateOf<OrderEntity?>(null) }
@@ -363,6 +365,16 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
     }
 
 
+    LaunchedEffect(dashboardTarget, isActive) {
+        if (isActive && dashboardTarget in listOf("shipping", "today", "month")) {
+            orderSearch = ""
+            orderFilter = if (dashboardTarget == "shipping") 1 else 0
+            dashboardPeriod = if (dashboardTarget == "shipping") "all" else dashboardTarget.orEmpty()
+            showTodayOrdersDialog = true
+            viewModel.loadTodayData()
+            onDashboardOpened()
+        }
+    }
     Scaffold(
         topBar = {
             NamuTopBar("매매", if (uiState.orderSyncBusy) "동기화 중…" else masterSyncLabel(uiState.lastMasterSyncAt), onSync = { viewModel.syncDataWithGoogleSheet() }, concept = NamuConcept.SALE) {
@@ -407,7 +419,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                             viewModel.loadTodayData(); showTodayQuotesDialog = true
                         }, "신규 견적" to { viewModel.resetInput(); showQuickQuoteDialog = true },
                             "주문 내역\n${uiState.todayOrders.size}건" to {
-                            viewModel.loadTodayData(); showTodayOrdersDialog = true
+                            dashboardPeriod = "all"; viewModel.loadTodayData(); showTodayOrdersDialog = true
                         }).forEach { (label, action) ->
                             OutlinedButton(onClick = action, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
@@ -1084,6 +1096,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         val visibleOrders = uiState.todayOrders.filter { order ->
             (orderFilter == 0 || (orderFilter == 1 && orderStatusIs(order, "입금확인")) ||
                 (orderFilter == 2 && orderStatusIs(order, "배송완료"))) &&
+                com.example.namufarm.quotemode.dashboardOrderInPeriod(order, dashboardPeriod) &&
                 saleListMatches(orderSearch, order.orderNumber, uiState.orderLabels[order.orderNumber].orEmpty(),
                     order.customerPhone, order.receiverName, order.orderDate, OrderProtocol.trackingNumber(order.note).orEmpty())
         }
@@ -1108,6 +1121,11 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     )
                     NamuSegmented(listOf(NamuSegment("전체", uiState.todayOrders.size), NamuSegment("미배송", paidCount),
                         NamuSegment("배송완료", deliveredCount)), orderFilter, { orderFilter = it })
+                    if (dashboardPeriod != "all") Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (dashboardPeriod == "today") "오늘 입금·완료 주문" else "이번 달 입금·완료 주문",
+                            Modifier.weight(1f), fontSize = 14.sp, color = NamuColors.muted)
+                        TextButton(onClick = { dashboardPeriod = "all" }) { Text("전체 기간") }
+                    }
                     SaleListSearch(orderSearch, { orderSearch = it }, "주문번호 · 전화번호 · 송장번호")
                     Spacer(modifier = Modifier.height(8.dp))
                     LazyColumn(
@@ -1777,6 +1795,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                 showTodayQuotesDialog = false
                 orderSearch = ""
                 orderFilter = 0
+                dashboardPeriod = "all"
                 showTodayOrdersDialog = true
             }) { Text("입금확인") } },
             dismissButton = { TextButton(onClick = { quoteToConfirmPayment = null }) { Text("취소") } })

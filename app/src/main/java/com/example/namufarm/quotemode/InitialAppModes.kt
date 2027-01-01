@@ -7,6 +7,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Handshake
 import androidx.compose.material.icons.outlined.Park
 import androidx.compose.material.icons.outlined.ReceiptLong
@@ -31,29 +32,30 @@ import com.example.namufarm.quotemode.components.NamuConcept
 fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewModel,
                     inquiry: CustomerInquiryViewModel, backupController: com.example.namufarm.data.DataBackupController? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val pager = rememberPagerState(initialPage = 0, pageCount = { 4 })
+    val pager = rememberPagerState(initialPage = 0, pageCount = { 5 })
     val scope = rememberCoroutineScope()
     val inbox by quote.uiState.collectAsState()
     val inquiryState by inquiry.state.collectAsState()
     val stock by management.uiState.collectAsState()
     var bottomBarVisible by remember { mutableStateOf(true) }
     var showMoveToManagementConfirm by remember { mutableStateOf(false) }
-    val labels = listOf("견적", "문의", "매매", "농원·묘목")
-    val icons = listOf(Icons.Outlined.ReceiptLong, Icons.AutoMirrored.Outlined.Chat,
+    var dashboardTarget by remember { mutableStateOf<String?>(null) }
+    val labels = listOf("홈", "견적", "문의", "매매", "농원·묘목")
+    val icons = listOf(Icons.Outlined.Home, Icons.Outlined.ReceiptLong, Icons.AutoMirrored.Outlined.Chat,
         Icons.Outlined.Handshake, Icons.Outlined.Park)
-    val concepts = listOf(NamuConcept.QUOTE, NamuConcept.INQUIRY, NamuConcept.SALE, NamuConcept.SPECIES)
+    val concepts = listOf(NamuConcept.SPECIES, NamuConcept.QUOTE, NamuConcept.INQUIRY, NamuConcept.SALE, NamuConcept.SPECIES)
     val swipeAllowed = bottomBarVisible && inbox.editingRequest == null && !inbox.busy && !inquiryState.busy
     fun move(page: Int) { scope.launch { pager.animateScrollToPage(page) } }
     fun requestMove(page: Int) {
-        if (page == 3 && stock.estimateCart.isNotEmpty()) showMoveToManagementConfirm = true
+        if (page == 4 && stock.estimateCart.isNotEmpty()) showMoveToManagementConfirm = true
         else move(page)
     }
     BackHandler(enabled = pager.currentPage != 0) { move(0) }
     // Swiping to the farm page uses the same unsent-cart confirmation as tapping its tab.
     LaunchedEffect(pager.currentPage) {
-        if (pager.currentPage == 3 && stock.estimateCart.isNotEmpty()) {
+        if (pager.currentPage == 4 && stock.estimateCart.isNotEmpty()) {
             showMoveToManagementConfirm = true
-            pager.scrollToPage(2)
+            pager.scrollToPage(3)
         }
     }
     NamuTheme {
@@ -66,8 +68,8 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
                             modifier = Modifier.heightIn(min = if (LocalDensity.current.fontScale > 1.15f) 116.dp else 84.dp), windowInsets = WindowInsets(0, 0, 0, 0)) {
                             labels.forEachIndexed { index, label ->
                                 val count = when (index) {
-                                    0 -> inbox.requests.count { it.status == "신규" }
-                                    1 -> inquiryState.rows.count { it.status == "open" }
+                                    1 -> inbox.requests.count { it.status == "신규" }
+                                    2 -> inquiryState.rows.count { it.status == "open" }
                                     else -> 0
                                 }
                                 NavigationBarItem(selected = pager.currentPage == index,
@@ -77,7 +79,7 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
                                             contentColor = NamuColors.onPrimary) { Text("$count", fontSize = 14.sp) } }) {
                                             Icon(icons[index], null, Modifier.size(24.dp))
                                         }
-                                    }, label = { Text(if (index == 3) "농원·\n묘목" else label, fontSize = 15.sp, maxLines = 2,
+                                    }, label = { Text(if (index == 4) "농원·\n묘목" else label, fontSize = 13.sp, maxLines = 2,
                                         textAlign = TextAlign.Center,
                                         fontWeight = if (pager.currentPage == index) FontWeight.Bold else FontWeight.Normal) },
                                     // Each menu keeps its own colour (견적 살구·문의 파랑·매매 분홍·농원 초록); the open one is strongest.
@@ -96,13 +98,20 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
                 .statusBarsPadding().consumeWindowInsets(WindowInsets.statusBars),
                 userScrollEnabled = swipeAllowed) { page ->
                 when (page) {
-                    0 -> InitialQuoteScreen(quote, quote.connection, inbox,
+                    0 -> DashboardScreen(inbox, inquiryState, stock, pager.currentPage == 0) { target ->
+                        dashboardTarget = target
+                        requestMove(when (target) { "requests", "quotes" -> 1; "inquiries" -> 2; else -> 3 })
+                    }
+                    1 -> InitialQuoteScreen(quote, quote.connection, inbox,
                         onSync = quote::refresh, onRead = quote::read, onDelete = quote::close,
                         newOrderNumber = { requestId -> management.reserveWebOrderNumber(requestId) },
-                        onPaidOrder = management::createPaidWebOrder)
-                    1 -> CustomerInquiryScreen(inquiry)
-                    2 -> SellingModeScreen(management, onNavigateToManagement = { requestMove(3) }, isActive = pager.currentPage == 2)
-                    3 -> ManagementModeScreen(management, onBack = { move(2) }, onBottomBarVisibleChange = { bottomBarVisible = it }, isActive = pager.currentPage == 3, backupController = backupController)
+                        onPaidOrder = management::createPaidWebOrder,
+                        dashboardTarget = dashboardTarget.takeIf { pager.currentPage == 1 },
+                        onDashboardOpened = { dashboardTarget = null })
+                    2 -> CustomerInquiryScreen(inquiry, dashboardTarget.takeIf { pager.currentPage == 2 }, { dashboardTarget = null })
+                    3 -> SellingModeScreen(management, onNavigateToManagement = { requestMove(4) }, isActive = pager.currentPage == 3,
+                        dashboardTarget = dashboardTarget.takeIf { pager.currentPage == 3 }, onDashboardOpened = { dashboardTarget = null })
+                    4 -> ManagementModeScreen(management, onBack = { move(3) }, onBottomBarVisibleChange = { bottomBarVisible = it }, isActive = pager.currentPage == 4, backupController = backupController)
                 }
             }
         }
@@ -111,7 +120,7 @@ fun InitialAppModes(management: ManagementViewModel, quote: InitialQuoteViewMode
             title = { Text("견적 진행 중") },
             text = { Text("현재 장바구니에 담긴 견적 내용이 있습니다.\n견적서를 취소하고 농원·묘목으로 이동할까요?") },
             confirmButton = { TextButton(onClick = {
-                management.resetEstimateSession(); showMoveToManagementConfirm = false; move(3)
+                management.resetEstimateSession(); showMoveToManagementConfirm = false; move(4)
             }) { Text("취소 후 이동") } },
             dismissButton = { TextButton(onClick = { showMoveToManagementConfirm = false }) { Text("계속 견적") } }
         )

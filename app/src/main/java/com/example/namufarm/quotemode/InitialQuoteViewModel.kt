@@ -21,7 +21,8 @@ data class InitialQuoteUiState(
     val editingRequest: WebQuoteRequestEntity? = null,
     val lastSyncAt: Long? = null,
     val busy: Boolean = false, val message: NamuMessage? = null,
-    val deferredCount: Int = 0, val deleteFeedback: InitialDeleteFeedback? = null
+    val deferredCount: Int = 0, val deleteFeedback: InitialDeleteFeedback? = null,
+    val dashboardCacheReady: Boolean = false
 )
 
 class InitialQuoteViewModel(
@@ -40,12 +41,12 @@ class InitialQuoteViewModel(
                 connection.observeCache().collect { cache ->
                     val initial = firstCache
                     firstCache = false
-                    mutable.update { it.copy(requests = cache.requests, deferredCount = cache.deferredCount,
+                    mutable.update { it.copy(requests = cache.requests, deferredCount = cache.deferredCount, dashboardCacheReady = true,
                         busy = if (initial) false else it.busy) }
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                mutable.update { it.copy(busy = false,
+                mutable.update { it.copy(busy = false, dashboardCacheReady = false,
                     message = NamuMessage("저장된 견적 확인이 필요합니다: " + e.message, true)) }
             }
         }

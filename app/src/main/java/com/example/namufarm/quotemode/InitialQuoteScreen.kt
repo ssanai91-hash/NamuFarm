@@ -41,7 +41,8 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
     inbox: InitialQuoteUiState, onSync: () -> Unit,
     onRead: (String) -> Unit, onDelete: (String) -> Unit,
     newOrderNumber: (suspend (String) -> String)? = null,
-    onPaidOrder: (suspend (String, QuoteWorkflowRecord) -> Unit)? = null) {
+    onPaidOrder: (suspend (String, QuoteWorkflowRecord) -> Unit)? = null,
+    dashboardTarget: String? = null, onDashboardOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val store = remember(context) { AndroidQuoteWorkflowStore(context) }
     val workflow = remember(store, connection) { QuoteWorkflow(store, connection::quoteAction, connection::confirmQuote,
@@ -65,6 +66,14 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
     var result by remember { mutableStateOf<QuoteWorkflowRecord?>(null) }
     var serverResult by remember { mutableStateOf<WebQuoteRequestEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<QuoteDeleteTarget?>(null) }
+    LaunchedEffect(dashboardTarget) {
+        if (dashboardTarget == "requests" || dashboardTarget == "quotes") {
+            search = ""
+            selectedTab = if (dashboardTarget == "requests") 0 else 1
+            if (dashboardTarget == "quotes") { confirmedDays = CONFIRMED_ALL; showClosed = false }
+            onDashboardOpened()
+        }
+    }
     val editing = management.editingRequest
     val deleting = inbox.deleteFeedback?.phase == "deleting"
     LaunchedEffect(management.message) {

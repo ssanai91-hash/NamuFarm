@@ -23,7 +23,8 @@ data class CustomerInquiryState(
     val operations: Map<String, CustomerInquiryOperationEntity> = emptyMap(),
     val lastSyncAt: Long? = null,
     val busy: Boolean = false,
-    val message: String? = null
+    val message: String? = null,
+    val dashboardLocalReady: Boolean = false
 ) {
     fun draft(row: CustomerInquiryRemote): CustomerInquiryDraftEntity = drafts[row.requestId]
         ?: CustomerInquiryDraftEntity(row.requestId!!, row.reply!!.text!!, row.reply.channel!!, row.revision!!)
@@ -37,7 +38,7 @@ class CustomerInquiryViewModel(private val repository: CustomerInquiryRepository
 
     private suspend fun reload() {
         val cache = repository.local()
-        mutable.update { it.copy(rows = cache.rows, drafts = cache.drafts, operations = cache.operations) }
+        mutable.update { it.copy(rows = cache.rows, drafts = cache.drafts, operations = cache.operations, dashboardLocalReady = true) }
     }
 
     fun reloadLocal() {
@@ -45,7 +46,10 @@ class CustomerInquiryViewModel(private val repository: CustomerInquiryRepository
             gate.withLock {
                 try { withContext(Dispatchers.IO) { reload() } }
                 catch (error: CancellationException) { throw error }
-                catch (error: Exception) { message(error.message ?: "저장된 문의를 확인할 수 없습니다.") }
+                catch (error: Exception) {
+                    mutable.update { it.copy(dashboardLocalReady = false) }
+                    message(error.message ?: "저장된 문의를 확인할 수 없습니다.")
+                }
             }
         }
     }
