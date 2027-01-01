@@ -250,7 +250,7 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
     setPickerLineId(null);
     moveToQuoteStep(`quantity-field-${id}`, "center");
   }
-  function selectSpecies(species: string) {
+  function selectSpecies(species: string, inlineOnMobile = false) {
     if (locked) return;
     const result = toggleCatalogLine(lines, species, nextLine.current++);
     setLines(result.lines); setNotice(result.notice); setProblems([]);
@@ -258,7 +258,15 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
     if (result.added) {
       setSuccess(null);
       const added = result.lines.find(line => line.species.trim() === species);
-      if (added) moveToQuoteStep(`quantity-field-${added.id}`, "center");
+      if (added) {
+        if (inlineOnMobile && window.matchMedia("(max-width: 48rem)").matches) {
+          // Keep catalogue position; reveal the newly added inline quantity without opening the keyboard.
+          requestAnimationFrame(() => {
+            const target = document.getElementById(`catalog-quantity-${added.id}`);
+            target?.scrollIntoView({ block: "nearest", behavior: "auto" });
+          });
+        } else moveToQuoteStep(`quantity-field-${added.id}`, "center");
+      }
     }
   }
   function addVideoSpecies(video: VideoResource, species: string, focus = false) {
@@ -568,7 +576,7 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
         </div>
       </section>
       <div className="journey-strip wrap" aria-label="견적 상담 순서"><span><b>1</b>묘목 고르기</span><span><b>2</b>수량·연락처 입력</span><span><b>3</b>상담 후 결정</span></div>
-      <SpeciesBrowser key={catalogRevision} lines={lines} onSelect={selectSpecies} onRemove={removeLine} notice={notice} locked={locked} />
+      <SpeciesBrowser key={catalogRevision} lines={lines} onSelect={selectSpecies} onQuantityChange={(id, value) => updateLine(id, "quantity", value)} onRemove={removeLine} notice={notice} locked={locked} />
       <section id="quote" className="quote-section" aria-labelledby="quote-title quote-mobile-title"><div className="quote-layout wrap">
         <div className="quote-mobile-intro">
           <h2 id="quote-mobile-title">묘목 견적 상담</h2>
@@ -585,8 +593,8 @@ export default function QuoteHome({ initialTestMode = false, initialConfigured =
     </main>
     <footer className="site-footer"><div className="wrap footer-inner"><div><div className="footer-brand-row"><a href="#home" className="brand" aria-label="나무팜 홈 · 견적 입력 초기화" aria-haspopup="dialog" onClick={event => { event.preventDefault(); requestQuoteReset("home"); }}><Sprout /><span>나무팜<small>NAMUFARM</small></span></a><div className="footer-business"><span>{businessInfo.name} · 대표 {businessInfo.representative}</span><span>사업자등록번호 {businessInfo.number}</span><span>주소 {businessInfo.location}</span></div></div><p>당신의 내일에, 푸르름을 더합니다.</p></div><div><div className="footer-phone-row"><a href={`tel:${businessInfo.mobile.replaceAll("-", "")}`}>전화 상담 {businessInfo.mobile}</a><span aria-hidden="true">/</span><a href={`tel:${businessInfo.phone.replaceAll("-", "")}`}>대표전화 {businessInfo.phone}</a></div><a href="/privacy">개인정보 처리방침</a><small>© {new Date().getFullYear()} NAMUFARM</small></div></div></footer>
     <div className={`mobile-cta ${!pastHero || atForm || reviewOpen || success || menuOpen || videoOpen || videoQuoteOpen || blogOpen || inquiryOpen || pickerLineId !== null || sampleOpen || testNoticeOpen ? "is-hidden" : ""}`} role="region" aria-label="빠른 견적 작성">
-      {count > 0 && <span><strong>묘목 {count}종 담김</strong></span>}
-      <div className="mobile-cta-actions"><Button asChild><a href="#quote">{count ? "수량 입력하기" : "견적 바로 작성"}</a></Button></div>
+      {count > 0 && <span><strong>묘목 {count}종 · {total.toLocaleString()}주</strong></span>}
+      <div className="mobile-cta-actions"><Button asChild><a href="#quote">{count ? pendingQuantityLines.length ? "수량 입력하기" : "견적 작성하기" : "견적 바로 작성"}</a></Button></div>
     </div>
     <CustomerInquiryDialog open={inquiryOpen} onOpenChange={setInquiryOpen} opener={inquiryOpener} />
     <VideoLibraryDialog open={videoOpen} onOpenChange={setVideoOpen} opener={videoOpener} onRequestQuote={openVideoQuote} quoteOpen={videoQuoteOpen} quoteLocked={locked} />

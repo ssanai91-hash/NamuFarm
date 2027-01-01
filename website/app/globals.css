@@ -3304,3 +3304,16 @@ button,[data-slot=button],.nav-action { word-break: keep-all; overflow-wrap: any
 @media (max-width: 22rem) {
   .purpose-options .purpose-option { flex-direction: column; min-height: 3.5rem; }
 }
+
+/* Mobile catalogue uses the very same quote-line state for inline quantities. */
+.catalog-choice-item { display: contents; }
+.catalog-inline-quantity, .catalog-quantity-mobile-help { display: none; }
+@media (max-width: 48rem) {
+  .catalog-quantity-desktop-help { display: none; }
+  .catalog-quantity-mobile-help { display: inline; }
+  .catalog-grid .catalog-choice-item { display: block; min-width: 0; align-self: start; }
+  .catalog-grid .catalog-choice-item>.catalog-card { width: 100%; }
+  .catalog-inline-quantity { display: flex; align-items: center; gap: .3rem; margin-top: .2rem; }
+  .catalog-inline-quantity input { min-width: 0; width: 100%; min-height: 2.875rem; padding: .45rem .5rem; font-size: 1rem; scroll-margin-block: 5rem 6rem; }
+  .catalog-inline-quantity>span { color: var(--forest); font-weight: 650; }
+}
