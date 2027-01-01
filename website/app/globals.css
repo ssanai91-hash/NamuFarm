@@ -3258,3 +3258,18 @@ button,[data-slot=button],.nav-action { word-break: keep-all; overflow-wrap: any
     padding: .6rem .85rem; font-size: 1rem;
   }
 }
+
+/* Mobile home: keep the image and both actions, shorten only surrounding space. */
+@media (max-width: 48rem) {
+  .site-header .header-inner { min-height: 3.75rem; padding-block: .4rem; }
+  .hero .hero-inner { min-height: 0; padding: 1.15rem 0 1.45rem; }
+  .hero h1 { font-size: clamp(1.95rem, 6.3vw, 2.4rem); margin: .5rem 0 .45rem; line-height: 1.2; }
+  .hero p { font-size: 1rem; line-height: 1.5; }
+  .hero .hero-actions { margin-top: .75rem; gap: .5rem; }
+  .hero .hero-catalog[data-slot=button], .hero .hero-inquiry.nav-action {
+    min-height: 2.875rem; padding: .45rem .6rem;
+  }
+  .journey-strip { margin-top: -.4rem; padding: .5rem .25rem; box-shadow: none; }
+  .journey-strip>span { flex-direction: row; flex-wrap: wrap; gap: .2rem; font-size: .875rem; line-height: 1.35; }
+  .journey-strip b { width: 1.35rem; height: 1.35rem; font-size: .8rem; flex-shrink: 0; }
+}
