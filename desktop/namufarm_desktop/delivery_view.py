@@ -37,7 +37,6 @@ class DeliveryStatus(QLabel):
         text = str(text).strip()
         if not text or text == self._last_text:
             return
-        self._last_text = text
         if text.startswith(("문자 전송 성공 · 이전 주문", "현재 ")):
             state = "pending"
         elif text.startswith(("문자 전송 성공", "메일 전송 성공")):
@@ -48,6 +47,11 @@ class DeliveryStatus(QLabel):
             state = "ready"
         else:
             state = "pending"
+        self.present(text, state)
+
+    def present(self, text, state):
+        """정해진 상태 색으로 문구를 보여 준다."""
+        self._last_text = text
         self.setProperty("state", state)
         ink, back, edge = TONES[state]
         self.setStyleSheet(f"QLabel#deliveryStatusLog{{color:{ink};background:{back};border:1px solid {edge};border-radius:12px;"
@@ -125,6 +129,11 @@ def delivery_states(dialog, channel, payment=False):
     if state == "failed" and "준비 실패" not in dialog.status.text() and "전송 실패" in dialog.status.text():
         return ["done", "fail", "todo"] + last
     return ["now", "todo", "todo"] + last
+
+
+INQUIRY_STEPS = {"sending": ("done", "now", "todo"), "unknown": ("done", "now", "todo"), "pending": ("done", "done", "now"),
+                 "sent": ("done",) * 3, "success": ("done",) * 3, "failed": ("done", "fail", "todo")}
+INQUIRY_TONES = {"sent": "success", "success": "success", "failed": "failed", "sending": "pending", "unknown": "pending", "pending": "pending"}
 
 
 def person_card(name, fields):

@@ -2,9 +2,11 @@
 from PySide6.QtCore import Qt, QUrl, QTimer
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QLineEdit, QComboBox, QFrame, QPlainTextEdit, QInputDialog, QMessageBox, QHeaderView)
+    QLineEdit, QComboBox, QFrame, QPlainTextEdit, QMessageBox, QHeaderView)
 
+from . import notice
 from .app import table, fill_table, Task
+from .delivery_view import (DeliveryStatus, DeliverySteps, INQUIRY_STEPS, INQUIRY_TONES, person_card, scale)
 from .errors import UserError
 from .inquiries import InquiryService, DELIVERY_LABELS, local_time, sms_blocked
 from .ui_theme import fit_window, scroll_dialog, work_window_header, set_button_tier
@@ -207,60 +209,73 @@ class InquiryDialog(QDialog):
         self.page, self.service, self.identifier = page, page.service(), identifier
         self.task, self.loading = None, False
         self.setWindowTitle('고객문의 · 답변하기')
-        self.setMinimumSize(730, 580)
+        self.setMinimumSize(880, 580)
         fit_window(self, 920, 850)
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 16, 18, 16)
         root.setSpacing(10)
-        root.addWidget(work_window_header('고객문의 답변', 'inquiries'))
-        heading = QHBoxLayout()
-        self.title = text_label('', 'sectionTitle')
-        self.badge = text_label('', 'selectionHint')
-        heading.addWidget(self.title, 1); heading.addWidget(self.badge)
-        root.addLayout(heading)
-        card = QFrame(); card.setObjectName('customerInfoCard')
-        contact = QVBoxLayout(card); contact.setContentsMargins(14, 10, 14, 10)
-        self.contact = text_label('', '', True); contact.addWidget(self.contact)
+        self.header = work_window_header('고객문의 답변', 'inquiries', ' ')
+        self.title = self.header.subtitle_label
+        self.badge = text_label('', 'inquiryBadge')
+        self.header.layout().addWidget(self.badge)
+        root.addWidget(self.header)
+        self.steps = DeliverySteps(['답변 작성', '전송', '전달 확인'])
+        root.addWidget(self.steps)
+        self.person = text_label('', '', True)
+        self.phone = QLineEdit(); self.mail = QLineEdit()
+        for field, name in ((self.phone, '고객 연락처'), (self.mail, '고객 이메일')):
+            field.setReadOnly(True)
+            field.setAccessibleName(name)
+        root.addWidget(person_card(self.person, (('연락처', self.phone, 2), ('이메일', self.mail, 3))))
+        self.contact = text_label('', 'selectionHint')
+        question = QHBoxLayout()
+        question.addWidget(text_label('고객 문의 내용', 'sectionTitle')); question.addStretch(); question.addWidget(self.contact)
+        root.addLayout(question)
+        size = round(17 * scale())
         self.original = QPlainTextEdit(); self.original.setReadOnly(True)
         self.original.setAccessibleName('고객 문의 원문')
-        self.original.setMinimumHeight(75); self.original.setMaximumHeight(130)
-        contact.addWidget(self.original)
-        root.addWidget(card)
+        self.original.setStyleSheet(f'QPlainTextEdit{{background:#2A251C;color:#F6E7C8;border:1px solid #6E5933;border-radius:12px;padding:10px;font-size:{size}px;}}')
+        root.addWidget(self.original)
         line = QHBoxLayout()
         line.addWidget(text_label('답변 작성', 'sectionTitle'))
-        line.addStretch()
         self.counter = text_label('', 'selectionHint'); line.addWidget(self.counter)
+        line.addStretch()
+        self.history_toggle = QPushButton('이전 답변·처리 이력')
+        self.history_toggle.setCheckable(True)
+        self.rebase = QPushButton('최신 기준 저장')  # 다른 기기에서 바뀐 때만 보인다.
+        line.addWidget(self.rebase)
+        line.addWidget(self.history_toggle)
         root.addLayout(line)
         self.reply = QPlainTextEdit()
         self.reply.setPlaceholderText('고객에게 안내할 답변을 입력해주세요.')
         self.reply.setAccessibleName('고객문의 답변')
-        self.reply.setMinimumHeight(120)
+        self.reply.setMinimumHeight(140)
+        self.reply.setStyleSheet(f'QPlainTextEdit{{border-radius:12px;padding:10px;font-size:{size}px;}}')
         root.addWidget(self.reply, 1)
-        self.info = text_label('', 'storageStatus', True); root.addWidget(self.info)
-        self.history_toggle = QPushButton('서버 답변·처리 이력 보기')
-        self.history_toggle.setCheckable(True)
-        root.addWidget(self.history_toggle)
+        self.info = DeliveryStatus('답변을 확인하는 중', self); root.addWidget(self.info)
         self.history = QPlainTextEdit(); self.history.setReadOnly(True)
-        self.history.setMaximumHeight(120); self.history.hide(); root.addWidget(self.history)
+        self.history.setMaximumHeight(150); self.history.hide(); root.addWidget(self.history)
         self.history_toggle.toggled.connect(self.history.setVisible)
         self.message = text_label('', 'selectionHint', True); root.addWidget(self.message)
+        # 아래 한 줄: 닫기 · 전화 상담 … 결과 확인 · 초안 저장 · 메일 · 문자 (보내기 창과 같은 순서)
         actions = QHBoxLayout()
-        self.save = QPushButton('초안 저장')
-        self.sms = QPushButton('문자 보내기'); self.sms.setObjectName('primary')
-        self.email = QPushButton('메일 보내기'); self.email.setObjectName('primary')
-        self.check_button = QPushButton('결과 확인')
-        # 버튼 위계: 초안·확인은 보조, 문자·메일 보내기는 가장 크게, 닫기는 가장 약하게 왼쪽.
-        actions.setSpacing(12)
-        actions.addWidget(self.save); actions.addWidget(self.check_button); actions.addStretch()
-        for w in (self.sms, self.email): actions.addWidget(set_button_tier(w, 'main'))
-        root.addLayout(actions)
-        footer = QHBoxLayout()
-        footer.setSpacing(12)
-        self.rebase = QPushButton('최신 기준 저장')
-        self.status = QPushButton('전화 상담 완료')
+        actions.setSpacing(10)
         self.close_button = set_button_tier(QPushButton('닫기'), 'quiet')
-        footer.addWidget(self.close_button); footer.addStretch(); footer.addWidget(self.rebase); footer.addWidget(self.status)
-        root.addLayout(footer)
+        self.status = set_button_tier(QPushButton('전화 상담 완료'), 'quiet')
+        self.check_button = set_button_tier(QPushButton('결과 확인'), 'quiet')
+        self.save = set_button_tier(QPushButton('초안 저장'), 'quiet')
+        self.email = set_button_tier(QPushButton('메일 보내기'), 'main')
+        self.sms = set_button_tier(QPushButton('문자 보내기'), 'main')
+        for w in (self.email, self.sms):
+            w.setStyleSheet('QPushButton{min-width:126px;padding:0 10px;}')
+        for w in (self.close_button, self.status):
+            actions.addWidget(w)
+        actions.addStretch()
+        for w in (self.check_button, self.save, self.email, self.sms):
+            actions.addWidget(w)
+        for w in (self.close_button, self.status, self.rebase, self.check_button, self.save, self.email, self.sms, self.history_toggle):
+            w.setAutoDefault(False)
+        root.addLayout(actions)
         self.timer = QTimer(self); self.timer.setSingleShot(True); self.timer.setInterval(350)
         self.timer.timeout.connect(self.remember)
         self.reply.textChanged.connect(self.edited)
@@ -300,6 +315,7 @@ class InquiryDialog(QDialog):
         except UserError as e:
             self.expired = True
             self.reply.clear(); self.original.clear(); self.contact.clear(); self.history.clear()
+            for w in (self.person, self.phone, self.mail, self.badge): w.clear()
             self.message.setText(str(e))
             for w in (self.save, self.sms, self.email, self.check_button, self.status, self.rebase, self.reply): w.setEnabled(False)
             return
@@ -308,9 +324,18 @@ class InquiryDialog(QDialog):
         draft = self.service.draft(r)
         self.loading = True
         self.title.setText(r['inquiryNumber'])
-        self.badge.setText(r['status'] + ' · ' + q['category'])
-        self.contact.setText(f"{q['customerName']} · {q['customerPhone']} · {q['customerEmail'] or '이메일 없음'}\n접수 {local_time(r['createdAt'])}")
+        closed = r['status'] == 'closed'
+        self.badge.setText(('처리 완료' if closed else '답변 필요') + ' · ' + q['category'])
+        ink, back = ('#9DDFB4', '#24392D') if closed else ('#F2D38A', '#3B2F1A')
+        self.badge.setStyleSheet(f'color:{ink};background:{back};border-radius:11px;padding:5px 12px;font-weight:700;')
+        self.person.setText(q['customerName'])
+        self.phone.setText(phone_text(q['customerPhone']))
+        self.mail.setText(q['customerEmail'] or '이메일 없음')
+        self.contact.setText('접수 ' + local_time(r['createdAt']))
         self.original.setPlainText(q['message'])
+        # 짧은 문의는 작게, 긴 문의는 여섯 줄까지 보이고 나머지는 칸 안에서 스크롤한다.
+        lines = sum(-(-max(1, len(part)) // 48) for part in q['message'].split('\n'))
+        self.original.setFixedHeight(round((42 + 26 * min(6, max(2, lines))) * scale()))
         self.reply.setPlainText(draft['text'])
         self.loading = False
         self.counter.setText(f"{len(draft['text']):,} / 2,000자 · 문자 900자")
@@ -321,7 +346,9 @@ class InquiryDialog(QDialog):
         if blocked:
             delivery += ' · 수신거부 번호라 문자는 보낼 수 없어요. 메일·전화로 안내해주세요.'
         conflict = draft['baseRevision'] != r['revision']
-        self.info.setText(delivery + (' · 다른 기기 변경 있음. 최신 답변과 내 초안을 확인해주세요.' if conflict else ' · 입력 내용은 이 PC에 자동 보관됩니다.'))
+        self.steps.show_states(list(INQUIRY_STEPS.get(d.get('state'), ('now', 'todo', 'todo'))))
+        self.info.present(delivery + (' · 다른 기기 변경 있음. 최신 답변과 내 초안을 확인해주세요.' if conflict else ' · 입력 내용은 이 PC에 자동 보관됩니다.'),
+            'pending' if conflict else INQUIRY_TONES.get(d.get('state'), 'ready'))
         history = ['현재 서버 답변\n' + (r['reply']['text'] or '(없음)')]
         for h in reversed(r.get('history', [])):
             if h.get('kind') == 'reply':
@@ -374,7 +401,8 @@ class InquiryDialog(QDialog):
 
     def change_status(self):
         target = 'open' if self.row['status']=='closed' else 'closed'
-        note, ok = QInputDialog.getText(self, '다시 열기' if target=='open' else '전화 상담 완료', '처리 메모를 입력해주세요.')
+        title = '다시 열기' if target=='open' else '전화 상담 완료'
+        note, ok = notice.ask_text(self, title, '처리 메모를 입력해주세요.', '다시 열기' if target=='open' else '완료 처리', '예: 전화로 배송 일정을 안내함')
         if ok and note.strip():
             self.work('처리 상태 저장 중…', lambda: self.service.set_status(self.identifier, target, note))
 

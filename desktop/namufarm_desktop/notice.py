@@ -6,7 +6,7 @@ QMessageBox.question/information/warning/critical 호출부와 반환값은 그�
 - 잘 끝났다는 알림만 오른쪽 아래에 잠깐 띄우고, 실패·대기·확인 필요 문구는 반드시 창으로 보여 준다.
 """
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout
 
 Yes, No, Ok = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No, QMessageBox.StandardButton.Ok
 
@@ -185,6 +185,22 @@ def choose(parent, title, text, choices, *, kind="warn", default=None, escape=No
     dialog.exec()
     dialog.deleteLater()
     return dialog.value
+
+
+def ask_text(parent, title, prompt, go="저장", placeholder=""):
+    """한 줄 입력. (글자, 확인 여부)를 돌려준다. 비어 있으면 확인 버튼이 눌리지 않는다."""
+    dialog = NoticeDialog(parent, title, prompt, "info", (("취소", False, ""), (go, True, "main")), True, False)
+    field = QLineEdit()
+    field.setPlaceholderText(placeholder)
+    field.setAccessibleName(prompt)
+    accept = dialog.buttons()[1]
+    accept.setEnabled(False)
+    field.textChanged.connect(lambda text: accept.setEnabled(bool(text.strip())))
+    dialog.body.insertWidget(dialog.body.count() - 2, field)
+    field.setFocus()
+    dialog.exec()
+    dialog.deleteLater()
+    return field.text(), bool(dialog.value)
 
 
 def question(parent, title, text, buttons=Yes | No, default=None):
