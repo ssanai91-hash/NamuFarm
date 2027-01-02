@@ -67,6 +67,13 @@ class LanQuoteDelivery:
         pending["phase"] = "handoff"
         self._save_delivery_state(identifier, channel, state, payment)
         reply = call(config, "send", id=pending["id"], fingerprint=pending["contentHash"], **fields)
+        if reply.get("id") == pending["id"] and reply.get("state") == "busy":
+            # 휴대폰이 접수 기록을 남기지 않고 거절했으므로 보내지지 않은 것이 확실하다.
+            if version:
+                self.api.call("cancel_quote_delivery", **version, deliveryId=pending["id"], notSent=True)
+            state.pop("pendingDelivery", None)
+            self._save_delivery_state(identifier, channel, state, payment)
+            raise UserError("휴대폰에 먼저 보낸 요청이 남아 있습니다. 휴대폰에서 발송 또는 취소를 누른 뒤 다시 보내주세요.")
         require(reply.get("id") == pending["id"] and reply.get("state") in ("waiting", "opened", "sent", "cancelled"),
                 "휴대폰 접수 상태를 확인하지 못했습니다. 결과 확인을 눌러주세요.")
         return {"delivery": state}
@@ -77,7 +84,8 @@ class LanQuoteDelivery:
         pending = state.get("pendingDelivery") or {}
         require(pending.get("mode") == "lan" and pending.get("channel") == channel, "휴대폰 발송 기록을 확인해주세요.")
         config = phone_config(self.vault)
-        require(config and device_id(config) == pending["device"], "처음 연결했던 휴대폰의 연결키를 확인해주세요.")
+        require(config and device_id(config) == pending["device"],
+                "이 요청을 받은 휴대폰과 지금 등록된 휴대폰이 다릅니다.")
         reservation = pending.get("reservation")
         if pending.get("phase") == "reserve":
             # No customer data was handed off before this persisted phase.
@@ -94,24 +102,77 @@ class LanQuoteDelivery:
             outcome = reply.get("state")
             if outcome not in ("sent", "cancelled"):
                 return {**state, "deliveryResolution": "unknown"}
-            if reservation:
-                if outcome == "sent":
-                    result = self.api.call("confirm_quote_delivery", **reservation, deliveryId=pending["id"], confirmed=True)
-                    quote = result.get("quote") or {}
-                    require(quote.get("requestId") == reservation["requestId"] and quote.get("status") == "견적발송완료",
-                            "서버 견적 발송확인을 확인하지 못했습니다.")
-                else:
-                    self.api.call("cancel_quote_delivery", **reservation, deliveryId=pending["id"], notSent=True)
-        state.pop("pendingDelivery", None)
+            self._settle_lan_reservation(pending, outcome)
+        return self._finish_lan(identifier, channel, state, outcome, payment)
+
+    def lan_waiting(self, *, older_than=5000):
+        """지금 등록된 휴대폰에서 결과를 기다리는 발송: [(견적 id, 경로, 입금 안내 여부)]."""
+        config = phone_config(self.vault)
+        if not config:
+            return []
+        device, found = device_id(config), []
+        for scope, payment in (("quote_delivery", False), ("payment_delivery", True)):
+            states = self.vault.preference(scope, {}) or {}
+            for identifier, state in states.items():
+                pending = state.get("pendingDelivery") or {}
+                if (pending.get("mode") == "lan" and pending.get("phase") == "handoff" and pending.get("device") == device
+                        and now_ms() - pending.get("startedAt", 0) >= older_than):
+                    found.append((identifier, pending["channel"], payment))
+        return found
+
+    @serialized
+    def resolve_lan_delivery(self, identifier, channel, outcome, *, payment=False):
+        """휴대폰에 연결할 수 없을 때만 사용자가 직접 확인한 발송 여부로 마친다. 다시 보내지 않는다."""
+        require(outcome in ("sent", "cancelled"))
+        state = self._delivery_state(identifier, channel, payment)
+        pending = state.get("pendingDelivery") or {}
+        require(pending.get("mode") == "lan" and pending.get("channel") == channel, "휴대폰 발송 기록을 확인해주세요.")
+        if pending.get("phase") == "reserve":
+            return self.check_lan_delivery(identifier, channel, payment=payment)
+        config, answer = phone_config(self.vault), None
+        if config and device_id(config) == pending["device"]:
+            config = rediscover(self.vault)
+            if config:
+                try:
+                    answer = call(config, "status", id=pending["id"], fingerprint=pending["contentHash"]).get("state")
+                except UserError:
+                    answer = None
+        # 휴대폰이 연결되어 있으면 휴대폰의 기록이 우선이다.
+        require(answer not in ("waiting", "opened"),
+                "휴대폰이 연결되어 있습니다. 휴대폰 화면에서 발송 또는 취소를 눌러주세요.")
+        manual = answer not in ("sent", "cancelled")
+        outcome = outcome if manual else answer
+        self._settle_lan_reservation(pending, outcome)
+        if manual:
+            self.vault.archive_and_update("휴대폰 연결 불가 · 사용자가 발송 여부 확인",
+                                          {"scope": "payment_delivery" if payment else "quote_delivery", "identifier": identifier,
+                                           "outcome": outcome, "pendingDelivery": pending})
+        return self._finish_lan(identifier, channel, state, outcome, payment, manual=manual)
+
+    def _settle_lan_reservation(self, pending, outcome):
+        reservation = pending.get("reservation")
+        if not reservation:
+            return
+        if outcome == "sent":
+            result = self.api.call("confirm_quote_delivery", **reservation, deliveryId=pending["id"], confirmed=True)
+            quote = result.get("quote") or {}
+            require(quote.get("requestId") == reservation["requestId"] and quote.get("status") == "견적발송완료",
+                    "서버 견적 발송확인을 확인하지 못했습니다.")
+        else:
+            self.api.call("cancel_quote_delivery", **reservation, deliveryId=pending["id"], notSent=True)
+
+    def _finish_lan(self, identifier, channel, state, outcome, payment, *, manual=False):
+        pending = state.pop("pendingDelivery")
         state["deliveryResolution"] = "sent" if outcome == "sent" else "not_found"
-        if channel == "sms":
+        # 다시 보내려다 취소해도 앞서 보낸 문자의 결과는 지우지 않는다.
+        if channel == "sms" and (outcome == "sent" or state.get("smsState") not in ("success", "pending")):
             state.update(smsSentAt=now_ms() if outcome == "sent" else 0,
                          smsState="success" if outcome == "sent" else "failed",
                          smsTo=pending["recipient"], senderPhone="연결 휴대폰",
                          smsMessageId="", smsQuoteFingerprint=pending["quoteFingerprint"],
-                         smsStatusMessage="휴대폰 사용자 확인" if outcome == "sent" else "휴대폰 발송 취소",
+                         smsStatusMessage=("PC에서 직접 확인" if manual else "휴대폰 사용자 확인") if outcome == "sent" else "휴대폰 발송 취소",
                          smsUpdatedAt=now_ms(), smsDeliveryId=pending["id"], smsRequestId="")
-        elif outcome == "sent":
+        elif channel == "email" and outcome == "sent":
             state.update(emailSentAt=now_ms(), emailTo=pending["recipient"], senderEmail="연결 휴대폰",
                          emailQuoteFingerprint=pending["quoteFingerprint"], lanAttachmentName=pending["attachmentName"])
         return self._save_delivery_state(identifier, channel, state, payment)

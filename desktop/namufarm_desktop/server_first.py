@@ -156,7 +156,8 @@ class ServerFirst:
                 channel = (state.get("pendingDelivery") or {}).get("channel", "sms")
                 items.append({"kind": "delivery", "key": key, "scope": scope, "identifier": identifier,
                               "channel": channel, "title": "발송 결과 확인", "reference": quotes.get(identifier, identifier),
-                              "detail": state.get("smsStatusMessage") or "발송 접수/완료 여부 확인 필요", "body": state})
+                              "detail": "휴대폰에서 발송 또는 취소를 눌러주세요" if (state.get("pendingDelivery") or {}).get("mode") == "lan" else
+                              state.get("smsStatusMessage") or "발송 접수/완료 여부 확인 필요", "body": state})
         nursery = self.vault.preference("nursery-v1", {}) or {}
         for op in nursery.get("pending", []):
             items.append({"kind": "nursery", "key": op["id"], "title": "농원·묘목·재고 저장",

@@ -3,6 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QHeaderView)
 
+from .lan_delivery_ui import ask_phone_result
 from .ui_theme import work_window_header, set_button_tier
 
 
@@ -158,7 +159,14 @@ class PendingDialog(QDialog):
         if self.history or self.owner.task or not 0 <= index < len(self.items):
             return
         item = self.items[index]
-        if release:
+        pending = (item["body"] or {}).get("pendingDelivery") or {}
+        phone = item["kind"] == "delivery" and pending.get("mode") == "lan"
+        choice = None
+        if release and phone:
+            choice = ask_phone_result(self)
+            if choice is None:
+                return
+        elif release:
             note = ("선택한 기록을 보관하고 대기를 해제할까요?\n서버 저장이나 발송 성공으로 처리하지 않으며 자동 재발송하지 않습니다.\n"
                     "문자·메일은 실제 발송내역을 먼저 확인해주세요.\n"
                     "농원·묘목·재고는 연결된 수정도 함께 보관하고 서버 자료로 복원합니다.")
@@ -170,10 +178,15 @@ class PendingDialog(QDialog):
         self.release_button.setEnabled(False)
         self.close_button.setEnabled(False)
         self.status.setText("선택한 기록을 처리하는 중…")
-        operation = self.owner.manager.release_pending_item if release else self.owner.manager.check_pending_item
+        manager = self.owner.manager
+        def phone_result(row):
+            manager.resolve_lan_delivery(row["identifier"], row["channel"], choice, payment=row["scope"] == "payment_delivery")
+            return manager.pending_items()
+        operation = phone_result if choice else manager.release_pending_item if release else manager.check_pending_item
         def done(items):
             self.close_button.setEnabled(True)
-            self.status.setText("기록을 보관하고 대기를 해제했습니다." if release else "서버 확인을 마쳤습니다.")
+            self.status.setText("휴대폰 발송 여부를 저장했습니다." if choice else
+                                "기록을 보관하고 대기를 해제했습니다." if release else "결과 확인을 마쳤습니다.")
             self.fill(items)
             self.owner.refresh_storage_status_from_vault()
         self.owner.run_job("대기 내역 처리 중…", lambda: operation(item), done, False, self.failed)

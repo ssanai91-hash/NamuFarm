@@ -2821,7 +2821,11 @@ class QuoteSmsDialog(DeliveryRecoveryTools, QDialog):
             self.recipient_phone.setReadOnly(False)
             self.check_button.setEnabled(False)
             self.load_profile()
-            self.status.setText("발송 기록 없음 · 다시 보내기 가능" if state.get("deliveryResolution") == "not_found" else "발송 미완료 · 다시 보내기 가능")
+            kept = state.get("deliveryResolution") == "not_found" and state.get("smsState") == "success"
+            self.status.setText("이번 발송 취소 · 앞서 보낸 문자 기록 유지 · 다시 보내기 가능" if kept else
+                                "발송 기록 없음 · 다시 보내기 가능" if state.get("deliveryResolution") == "not_found" else "발송 미완료 · 다시 보내기 가능")
+            if kept and self.payment_notice and state.get("smsQuoteFingerprint") == quote_delivery_fingerprint(self.draft):
+                self.payment_confirm_button.setEnabled(True)
         else:
             self.sms_status_checked(state, "", False)
 
@@ -6383,6 +6387,24 @@ class SellerWindow(MainWindow):
         info = self.manager.vault.storage_status()
         self.data.update(pendingCounts=info["counts"], pendingSummary=info)
         self.refresh_storage_status()
+
+    def phone_deliveries_confirmed(self, done):
+        """발송창을 닫은 뒤 휴대폰에서 끝난 발송을 화면에 반영한다. 입금 등록은 하지 않는다."""
+        if not self.manager:
+            return
+        value = self.manager.view()
+        self.auto_synced(value)
+        names = {quote["id"]: quote.get("customerName") or "고객" for quote in self.manager._local_quotes()}
+        identifier, channel, payment, sent = done[0]
+        kind = "입금확인 문자" if payment else "견적 문자" if channel == "sms" else "견적 메일"
+        text = f"{names.get(identifier, '고객')}님 {kind} · " + ("휴대폰에서 발송 확인" if sent else "휴대폰에서 취소")
+        if len(done) > 1:
+            text += f" 외 {len(done) - 1:,}건"
+        if payment and sent:
+            text += " · 입금확인은 직접 눌러주세요"
+        self.message.setText(text)
+        from .notice import toast
+        toast(self, "휴대폰 발송 결과", text)
 
     def open_pending_center(self):
         if not self.manager or self.task or getattr(self, "demo_mode", False):

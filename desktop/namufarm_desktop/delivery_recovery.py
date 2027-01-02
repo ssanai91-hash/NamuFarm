@@ -2,6 +2,8 @@
 from PySide6.QtCore import Slot, QTimer
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
+from .lan_delivery_ui import ask_phone_result
+
 
 class DeliveryRecoveryTools:
     def setup_delivery_recovery(self, actions, channel):
@@ -13,6 +15,7 @@ class DeliveryRecoveryTools:
         self.lan_status_timer.timeout.connect(self.poll_lan_delivery)
         self.lan_poll_id = ""
         self.lan_poll_count = 0
+        self.lan_choice = None
         if not hasattr(self, 'check_button'):
             self.check_button = QPushButton('결과 확인')
             self.check_button.setEnabled(False)
@@ -63,13 +66,15 @@ class DeliveryRecoveryTools:
         same_channel = pending.get('channel') == self.delivery_channel
         self.check_button.setEnabled(same_channel and not self.profile_task and not self.send_task and not self.status_task)
         lan = pending.get("mode") == "lan"
+        self.dismiss_button.setText("휴대폰에 연결할 수 없어요 · 발송 여부 직접 확인" if lan else "발송되지 않았음을 확인했어요")
         self.dismiss_button.setVisible(allow_dismiss and same_channel and not lan)
         if lan and same_channel and pending.get("phase") == "handoff":
             if pending.get("id") != self.lan_poll_id:
                 self.lan_poll_id = pending.get("id")
                 self.lan_poll_count = 0
-            if self.lan_poll_count < 20 and not self.lan_status_timer.isActive():
-                self.lan_status_timer.start()
+            if not self.lan_status_timer.isActive():
+                # 상태 조회일 뿐 재발송이 아니다. 1분이 지나면 간격만 늘려 창이 열린 동안 계속 확인한다.
+                self.lan_status_timer.start(3000 if self.lan_poll_count < 20 else 10000)
         else:
             self.lan_status_timer.stop()
         self.status.setText(('휴대폰에서 실제 발송 확인 · 결과 자동 확인 중' if lan else '결과 불명 · 결과 확인 필요') if same_channel else
@@ -77,11 +82,17 @@ class DeliveryRecoveryTools:
         return True
 
     def poll_lan_delivery(self):
-        pending = self.recovery_state().get("pendingDelivery") or {}
+        if not self.isVisible():
+            return  # 닫힌 창은 확인하지 않는다. 이후에는 PhoneMonitor가 확인한다.
+        state = self.recovery_state()
+        pending = state.get("pendingDelivery") or {}
+        if not pending and self.lan_poll_id and not (self.profile_task or self.send_task or self.status_task):
+            self.lan_poll_id, self.delivery_state = "", state
+            self.dismiss_button.hide()
+            self.delivery_recovered(state)
+            return
         if (pending.get("mode"), pending.get("phase"), pending.get("id"), pending.get("channel")) != (
                 "lan", "handoff", self.lan_poll_id, self.delivery_channel):
-            return
-        if self.lan_poll_count >= 20:
             return
         if self.profile_task or self.send_task or self.status_task:
             self.lan_status_timer.start()
@@ -98,10 +109,13 @@ class DeliveryRecoveryTools:
         from .app import Task
         self.lan_status_timer.stop()
         self.check_button.setEnabled(False)
-        self.dismiss_button.setEnabled(False)
-        self.status.setText('발송 결과 확인 중')
-        task = Task(lambda: self.manager.check_quote_delivery(self.recovery_identifier(), self.delivery_channel,
-                    payment=getattr(self, 'payment_notice', False)), None, self)
+        lan, choice, self.lan_choice = pending.get("mode") == "lan", self.lan_choice, None
+        self.dismiss_button.setEnabled(lan and not choice)
+        if not lan or choice:
+            self.status.setText('발송 결과 확인 중')
+        identifier, payment = self.recovery_identifier(), getattr(self, 'payment_notice', False)
+        task = Task((lambda: self.manager.resolve_lan_delivery(identifier, self.delivery_channel, choice, payment=payment)) if lan and choice
+                    else lambda: self.manager.check_quote_delivery(identifier, self.delivery_channel, payment=payment), None, self)
         self.status_task = task
         task.completed.connect(self.uncertain_delivery_checked)
         task.start()
@@ -114,9 +128,14 @@ class DeliveryRecoveryTools:
             self.status_task = None
             task.deleteLater()
         self.dismiss_button.setEnabled(True)
+        if not (self.recovery_state().get('pendingDelivery')):
+            self.lan_choice = None
         if self.restore_uncertain_delivery(allow_dismiss=not error):
             if (self.recovery_state().get('pendingDelivery') or {}).get('mode') == 'lan':
-                self.status.setText('휴대폰에서 발송 여부를 확인해주세요.' + (' ' + error if error else (' · 자동 확인 중' if self.lan_poll_count < 20 else ' · 결과 확인을 다시 눌러주세요.')))
+                self.status.setText('휴대폰에서 발송 여부를 확인해주세요. ' + (error or '· 자동 확인 중'))
+                self.dismiss_button.setVisible(bool(error))
+                if self.lan_choice:
+                    self.check_uncertain_delivery()
             else:
                 self.status.setText('서버 처리 결과를 확인하지 못했습니다.' + (' ' + error if error else
                                     ' SOLAPI 발송내역/보낸편지함을 확인해주세요.'))
@@ -132,6 +151,13 @@ class DeliveryRecoveryTools:
         self.delivery_recovered(self.delivery_state)
 
     def dismiss_delivery(self, checked=False):
+        if ((self.recovery_state().get("pendingDelivery") or {}).get("mode")) == "lan":
+            choice = ask_phone_result(self)
+            # 창을 읽는 동안 자동 확인으로 이미 끝났을 수 있다.
+            if choice and self.recovery_state().get("pendingDelivery"):
+                self.lan_choice = choice
+                self.check_uncertain_delivery()  # 확인 중이면 그 확인이 끝난 뒤 이어서 처리한다.
+            return
         if self.profile_task or self.send_task or self.status_task:
             return
         answer = QMessageBox.question(self, '발송내역 확인',
