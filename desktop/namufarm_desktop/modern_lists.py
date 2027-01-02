@@ -101,6 +101,10 @@ class ListAdapter:
     def act(self, name):
         pass
 
+    def filtered(self):
+        """검색어나 기간 때문에 목록이 줄었는지. 빈 목록에서 '전체 보기' 버튼을 낼 때 쓴다."""
+        return False
+
     def trash(self):
         """줄마다 휴지통을 두는 목록이면 지금 누를 수 있는지, 아니면 None."""
         return None
@@ -147,6 +151,8 @@ class QuoteListAdapter(ListAdapter):
         w = self.window
         if name == "allPeriod":
             w.draft_period.set_key("all")
+        elif name == "clearFilters":
+            w.clear_list_filters("draft")
         elif name == "sort":
             w.sort_drafts_by_header(3)
         elif name == "more":
@@ -154,6 +160,9 @@ class QuoteListAdapter(ListAdapter):
 
     def all_period(self):
         return self.window.draft_period.key == "all"
+
+    def filtered(self):
+        return bool(self.window.draft_search.text().strip()) or not self.all_period()
 
     def header(self):
         w, wanted = self.window, self.window.draft_state.currentText()
@@ -245,11 +254,16 @@ class SaleListAdapter(ListAdapter):
     def act(self, name):
         if name == "allPeriod":
             self.window.sale_period.set_key("all")
+        elif name == "clearFilters":
+            self.window.clear_list_filters("sale")
         elif name == "more":
             self.window.more_list_rows("sale")
 
     def all_period(self):
         return self.window.sale_period.key == "all"
+
+    def filtered(self):
+        return bool(self.window.sale_search.text().strip()) or not self.all_period()
 
     def header(self):
         w, wanted = self.window, self.window.state_filter.currentText()
@@ -342,11 +356,16 @@ class CompletedListAdapter(ListAdapter):
     def act(self, name):
         if name == "allPeriod":
             self.page.period.set_key("all")
+        elif name == "clearFilters":
+            self.page.reset()
         elif name == "more":
             self.page.show_more()
 
     def all_period(self):
         return self.page.period.key == "all"
+
+    def filtered(self):
+        return bool(self.page.search.text().strip()) or not self.all_period()
 
     def header(self):
         p = self.page
@@ -619,7 +638,7 @@ class ModernList(QWidget):
         chosen = 0 <= index < len(keys)
         detail = adapter.detail(index) if chosen else {}
         values = {**adapter.header(), "rows": adapter.rows(), "selectedId": keys[index] if chosen else "", "detail": detail,
-                  "actions": adapter.actions(), "allPeriod": adapter.all_period(),
+                  "actions": adapter.actions(), "allPeriod": adapter.all_period(), "canClear": adapter.filtered(),
                   "hasMore": adapter.has_more(), "rowTrash": adapter.trash() is not None, "trashEnabled": bool(adapter.trash()),
                   "busy": busy, "large": large}
         self.bridge.phone = detail.get("phone", "")

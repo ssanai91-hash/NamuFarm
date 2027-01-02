@@ -4981,7 +4981,8 @@ class SellerWindow(MainWindow):
         {"draft": self.refresh_workspace, "sale": self.refresh_sales,
          "shipping": self.refresh_shipping}[kind]()
 
-    def reset_list_filters(self, kind):
+    def clear_list_filters(self, kind):
+        """검색어·기간·상태를 풀어 그 화면의 전체 목록을 본다. 자료는 건드리지 않는다."""
         search, period, state = {
             "draft": (self.draft_search, self.draft_period, self.draft_state),
             "sale": (self.sale_search, self.sale_period, self.state_filter),
@@ -4992,10 +4993,10 @@ class SellerWindow(MainWindow):
             widget.blockSignals(True)
         search.clear()
         if state is not None:
-            state.setCurrentIndex(1 if kind == "sale" else 0)
+            state.setCurrentText("전체 상태")
         for widget in widgets:
             widget.blockSignals(False)
-        period.reset()
+        period.set_key("all")
 
     def open_order_quote_picker(self):
         if not self.manager or self.task or getattr(self, "demo_mode", False):
@@ -5033,7 +5034,6 @@ class SellerWindow(MainWindow):
         self.draft_state.currentIndexChanged.connect(lambda: self.refresh_filtered_list("draft"))
         filters.addWidget(self.draft_period)
         filters.addWidget(self.draft_state)
-        filters.addWidget(button("초기화", lambda: self.reset_list_filters("draft")))
         # A안: 견적 작업대는 주황 하나. 카드와 필터는 작업대 안의 구분(입금대기·작성중·전체)만.
         page.setProperty("category", "quotes")
         amber = CATEGORY["quotes"]
@@ -5114,6 +5114,7 @@ class SellerWindow(MainWindow):
         bar = QHBoxLayout()
         self.sales_toolbar = bar
         self.sale_search = QLineEdit()
+        self.sale_search.setClearButtonEnabled(True)
         self.sale_search.setPlaceholderText("고객 · 주문번호 · 연락처 검색")
         self.sale_search.setToolTip("주문번호·고객명·연락처·이메일·수령인·주소·품목을 검색합니다.")
         self.sale_search.setMinimumWidth(180)
@@ -5131,7 +5132,6 @@ class SellerWindow(MainWindow):
         bar.addStretch(1)
         bar.addWidget(self.sale_period)
         bar.addWidget(self.state_filter)
-        bar.addWidget(button("초기화", lambda: self.reset_list_filters("sale")))
         self.sales_upload_button = button("서버에 올리기", self.upload_sales)
         self.sales_download_button = button("서버로부터 가져오기", self.download_sales)
         self.sales_export_button = button("엑셀 파일 저장", self.export_local_sales)
@@ -5262,6 +5262,7 @@ class SellerWindow(MainWindow):
         layout.setSpacing(8)
         bar = QHBoxLayout()
         self.shipping_search = QLineEdit()
+        self.shipping_search.setClearButtonEnabled(True)
         self.shipping_search.setPlaceholderText("주문번호 · 수령인 · 주소 · 송장번호 검색")
         self.shipping_search.setMinimumWidth(150)
         self.shipping_search.setMaximumWidth(400)
@@ -5271,7 +5272,6 @@ class SellerWindow(MainWindow):
         bar.addWidget(self.shipping_search, 2)
         bar.addStretch(1)
         bar.addWidget(self.shipping_period)
-        bar.addWidget(button("초기화", lambda: self.reset_list_filters("shipping")))
         layout.addLayout(bar)
         info = QHBoxLayout()
         self.shipping_filter_summary = label("", "muted", True)

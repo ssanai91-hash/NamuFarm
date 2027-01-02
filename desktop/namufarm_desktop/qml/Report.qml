@@ -20,6 +20,7 @@ Rectangle {
     property string chartNote: ""
     property var rows: []           // 최근순 [{id,title,count,amount}]
     property string emptyTitle: ""
+    property bool canClear: false
     property bool allPeriod: true
     property bool large: false
 
@@ -226,7 +227,11 @@ Rectangle {
             T { x: 18; anchors.verticalCenter: parent.verticalCenter; width: parent.width - totalText.width - 54; text: "총  " + root.salesCount; size: 17; font.bold: true; color: "#D9D2F7" }
             T { id: totalText; anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter; text: root.salesTotal; size: 26; font.bold: true; color: "#FFFFFF" }
         }
-        T { visible: root.bars.length === 0; anchors.centerIn: parent; width: parent.width - 60; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: root.emptyTitle; size: 20; font.bold: true; color: root.ink }
+        Column {
+            visible: root.bars.length === 0; anchors.centerIn: parent; width: parent.width - 60; spacing: 18
+            T { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: root.emptyTitle; size: 20; font.bold: true; color: root.ink }
+            Btn { visible: root.canClear; anchors.horizontalCenter: parent.horizontalCenter; text: "검색 조건 지우고 전체 보기"; size: 16; tone: "on"; width: textWidth + 44; height: 48 * root.k; onClicked: namufarm.clearFilters() }
+        }
     }
 
     // ==================== 기간별 내역 ====================

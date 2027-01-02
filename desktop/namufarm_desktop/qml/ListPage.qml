@@ -23,6 +23,7 @@ Rectangle {
     property bool trashEnabled: false
     property string emptyTitle: ""
     property string emptyHint: ""
+    property bool canClear: false       // 검색어·기간 때문에 비었을 수 있는 목록
     property string pickHint: ""
     property color accent: "#F3C377"
     property bool busy: false
@@ -273,6 +274,8 @@ Rectangle {
                 spacing: 10
                 T { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyTitle; size: 20; font.bold: true; color: root.ink; wrapMode: Text.WordWrap }
                 T { visible: text !== ""; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyHint; size: 16; color: root.soft; wrapMode: Text.WordWrap }
+                Item { visible: root.canClear; width: 1; height: 6 }
+                Btn { visible: root.canClear; anchors.horizontalCenter: parent.horizontalCenter; text: "검색 조건 지우고 전체 보기"; size: 16; tone: "on"; width: textWidth + 44; height: 48 * root.k; onClicked: namufarm.act("clearFilters") }
             }
         }
 

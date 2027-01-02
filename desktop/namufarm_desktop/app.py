@@ -814,9 +814,6 @@ class MainWindow(QMainWindow):
         self.report_button.clicked.connect(self.fetch_report)
         set_button_icon(self.report_button, "refresh")
         bar.addWidget(self.report_button)
-        reset = QPushButton("초기화")
-        reset.clicked.connect(self.reset_report_filters)
-        bar.addWidget(reset)
         self.report_export_button = QPushButton("엑셀 저장")
         self.report_export_button.clicked.connect(self.export_sales_report)
         set_button_icon(self.report_export_button, "document")
@@ -852,14 +849,12 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(page, "매출")
         self.refresh_payment_summary()
 
-    def reset_report_filters(self):
+    def clear_report_filters(self):
+        """검색어와 기간만 지워 전체를 본다. 집계 단위는 그대로 두며 자료는 건드리지 않는다."""
         self.report_search.blockSignals(True)
-        self.unit.blockSignals(True)
         self.report_search.clear()
-        self.unit.setCurrentIndex(0)
         self.report_search.blockSignals(False)
-        self.unit.blockSignals(False)
-        self.report_period.reset()
+        self.report_period.set_key("all")
 
     def report_period_changed(self):
         self.refresh_payment_summary()

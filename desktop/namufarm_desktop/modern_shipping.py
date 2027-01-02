@@ -43,6 +43,8 @@ class ShippingBridge(QObject):
                    "selectAll": w.shipping_select_all, "clear": w.shipping_select_none}
         if name == "allPeriod":
             self._later(lambda: w.shipping_period.set_key("all"))
+        elif name == "clearFilters":
+            self._later(lambda: w.clear_list_filters("shipping"))
         elif name == "more":
             self._later(lambda: w.more_list_rows("shipping"))
         elif name in buttons:
@@ -157,7 +159,7 @@ class ModernShipping(QWidget):
                 {"key": "print", "title": "출고 확인", "note": "번호 등록된 주문", "button": "확인서 출력", "enabled": w.print_button.isEnabled()}],
             "rows": rows, "chosenCount": count, "detail": detail, "guide": status, "summary": w.shipping_filter_summary.text(),
             "allPeriod": w.shipping_period.key == "all", "hasMore": bool(w._list_has_more.get("shipping")),
-            "emptyText": table._empty_message, "trackingLocked": w.tracking_input.isReadOnly(), "tracking": w.tracking_input.text(),
+            "emptyText": table._empty_message, "canClear": bool(w.shipping_search.text().strip()) or w.shipping_period.key != "all", "trackingLocked": w.tracking_input.isReadOnly(), "tracking": w.tracking_input.text(),
             "actions": {"register": w.tracking_save.isEnabled(), "complete": w.shipping_complete.isEnabled(),
                         "edit": w.shipping_edit.isEnabled(), "editText": w.shipping_edit.text()},
             "busy": busy, "large": large}

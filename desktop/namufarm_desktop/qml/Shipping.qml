@@ -16,6 +16,7 @@ Rectangle {
     property bool allPeriod: true
     property bool hasMore: false
     property string emptyText: ""
+    property bool canClear: false
     property string tracking: ""
     property bool trackingLocked: true
     property var actions: ({})      // register, complete, edit
@@ -204,7 +205,11 @@ Rectangle {
         }
         Grip { flick: list; anchors.right: parent.right; anchors.rightMargin: 5; anchors.top: list.top; anchors.bottom: list.bottom }
         T { id: guideText; x: 20; anchors.bottom: parent.bottom; anchors.bottomMargin: 11; width: parent.width - 40; text: root.guide; size: 14; color: "#BFE3DF" }
-        T { visible: root.rows.length === 0; anchors.centerIn: parent; width: parent.width - 80; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; lineHeight: 1.4; text: root.emptyText; size: 17; color: root.soft }
+        Column {
+            visible: root.rows.length === 0; anchors.centerIn: parent; width: parent.width - 80; spacing: 18
+            T { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; lineHeight: 1.4; text: root.emptyText; size: 17; color: root.soft }
+            Btn { visible: root.canClear; anchors.horizontalCenter: parent.horizontalCenter; text: "검색 조건 지우고 전체 보기"; size: 16; tone: "on"; width: textWidth + 44; height: 48 * root.k; onClicked: root.act("clearFilters") }
+        }
     }
 
     // ==================== 상세 ====================

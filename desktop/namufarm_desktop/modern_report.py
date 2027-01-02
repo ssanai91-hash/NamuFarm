@@ -97,6 +97,10 @@ class ReportBridge(QObject):
         QTimer.singleShot(0, self, lambda: self.view.window_.open_completed_sales())
 
     @Slot()
+    def clearFilters(self):
+        QTimer.singleShot(0, self, lambda: self.view.window_.clear_report_filters())
+
+    @Slot()
     def allPeriod(self):
         QTimer.singleShot(0, self, lambda: self.view.window_.report_period.set_key("all"))
 
@@ -156,6 +160,7 @@ class ModernReport(QWidget):
             "sales": sale_lines(sold, unit), "salesCount": f"{len(sold):,}건 · 묘목 {sum(r['metadata']['totalQty'] for r in sold):,}주",
             "salesTotal": money(buckets[picked][1]) if picked else "",
             "emptyTitle": w.report_error if w.report_blocked else ("검색 결과가 없습니다" if data["query"] else "이 기간에는 판매완료 주문이 없습니다"),
+            "canClear": not w.report_blocked and (bool(data["query"]) or w.report_period.key != "all"),
             "allPeriod": w.report_period.key == "all", "large": large}
         for name, value in values.items():
             if name not in self._shown or self._shown[name] != value:
