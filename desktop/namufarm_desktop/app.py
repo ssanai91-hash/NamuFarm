@@ -876,7 +876,7 @@ class MainWindow(QMainWindow):
         phone_query = query.replace("-", "").replace(" ", "")
         unit = self.unit.currentData()
         buckets = {}
-        count = total = 0
+        count = delivered_count = total = 0
         for row in self.data.get("sales", []):
             meta = row["metadata"]
             if meta.get("status") not in ("입금확인", "구매확정", "배송확인", "배송완료", "판매완료"):
@@ -897,6 +897,7 @@ class MainWindow(QMainWindow):
             bucket[0] += 1
             bucket[1] += amount
             count += 1
+            delivered_count += meta["status"] in ("배송완료", "판매완료")
             total += amount
         rows = []
         export_rows = []
@@ -909,7 +910,7 @@ class MainWindow(QMainWindow):
         for row in range(self.report_table.rowCount()):
             for column in range(3):
                 self.report_table.item(row, column).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.payment_summary.setText(f"{count:,}건")
+        self.payment_summary.setText(f"{count:,}건 · 배송완료 {delivered_count:,}건")
         self.report_total.setText(money(total))
         self.report_export_data = {"period": self.report_period.description(), "unit": self.unit.currentText(),
                                    "query": self.report_search.text().strip(), "rows": export_rows,

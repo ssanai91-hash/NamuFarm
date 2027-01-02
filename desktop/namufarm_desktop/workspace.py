@@ -4478,6 +4478,9 @@ class SellerWindow(MainWindow):
             if page != self.PAGE_SALES:
                 widget.setObjectName("primary")
             widget.hide()
+        self.report_shipping_history = button("배송완료 내역", lambda: self.open_completed_shipping())
+        self.header_actions.insertWidget(self.header_actions.indexOf(self.report_export_button), self.report_shipping_history)
+        self.report_shipping_history.hide()
         for page in (self.farms_page, self.species_page):
             page.sync_button.setObjectName("secondary")
             page.sync_button.setText("관리자료 동기화")
@@ -5139,10 +5142,11 @@ class SellerWindow(MainWindow):
         info.addWidget(self.shipping_filter_summary, 1)
         info.addWidget(button("로젠 기업택배 열기 ↗", lambda: QDesktopServices.openUrl(QUrl("https://logis.ilogen.com"))))
         layout.addLayout(info)
-        self.shipping_table = table(["주문번호", "수령인", "연락처", "배송주소", "수량", "배송 준비", "송장번호"])
+        self.shipping_table = table(["주문번호", "수령인", "연락처", "배송주소", "수량", "배송 상태", "송장번호", "배송완료일", "판매금액"])
         self.shipping_table.setSelectionMode(self.shipping_table.SelectionMode.ExtendedSelection)
         self.shipping_table.itemSelectionChanged.connect(self.select_shipping)
-        self.shipping_table.set_column_layout(((0, .6, 180), (1, 1, 130), (3, 2.8), (4, 1), (5, 1.8), (6, 1.8)))
+        self.shipping_columns = ((0, .6, 180), (1, 1, 130), (3, 2.8), (4, 1), (5, 1.8), (6, 1.8))
+        self.shipping_table.set_column_layout(self.shipping_columns)
         layout.addWidget(self.shipping_table, 1)
         self.shipping_more = button("50건 더 보기", lambda: self.more_list_rows("shipping"))
         self.shipping_more.hide()
@@ -5190,7 +5194,7 @@ class SellerWindow(MainWindow):
         return page
 
     def shipping_filter_changed(self):
-        self.shipping_period.set_key("month" if self.shipping_filter.currentIndex() == 1 else "all")
+        self.shipping_period.set_key("all")
 
     def navigate(self, index):
         self.stack.setCurrentIndex(index)
@@ -5207,6 +5211,7 @@ class SellerWindow(MainWindow):
         if hasattr(self, "page_action_widgets"):
             for page, widget in self.page_action_widgets.items():
                 widget.setVisible(index == page)
+            self.report_shipping_history.setVisible(index == self.PAGE_REPORTS)
         if hasattr(self, "manual_quote_button"):
             self.manual_quote_button.setVisible(index == self.PAGE_REQUESTS)
         if hasattr(self, "sales_data_button"):
@@ -6190,41 +6195,59 @@ class SellerWindow(MainWindow):
         query = self.shipping_search.text().strip().casefold()
         phone_query = query.replace("-", "").replace(" ", "")
         mode = self.shipping_filter.currentIndex()
+        history = mode == 1
         rows = []
         for row in self.data["sales"]:
-            order = row["private"]["order"]
-            searchable = f"{sale_number(row)} {row['metadata']['orderNumber']} {order}".casefold()
-            if not shipping_prepared(order) or (query not in searchable and not (phone_query.isdigit() and phone_query in
-                    order.get("customerPhone", "").replace("-", "").replace(" ", ""))):
-                continue
-            if mode == 0 and order["status"] != "입금확인":
-                continue
-            if mode == 1 and order["status"] not in ("배송완료", "판매완료"):
-                continue
             meta = row["metadata"]
-            day = first_date(meta.get("deliveredAt"), meta.get("completedAt")) if mode == 1 else first_date(
+            order = row["private"]["order"]
+            delivered = meta["status"] in ("배송완료", "판매완료")
+            if (history and not delivered) or (mode == 0 and meta["status"] != "입금확인"):
+                continue
+            if not delivered and not shipping_prepared(order):
+                continue
+            searchable = f"{sale_number(row)} {meta['orderNumber']} {order}".casefold()
+            if query not in searchable and not (phone_query.isdigit() and phone_query in
+                    order.get("customerPhone", "").replace("-", "").replace(" ", "")):
+                continue
+            day = first_date(meta.get("deliveredAt"), meta.get("completedAt")) if history else first_date(
                 meta.get("paidAt"), meta.get("purchasedAt"), meta.get("orderDate"))
             if not self.shipping_period.matches(day):
                 continue
             rows.append(row)
-        rows.sort(key=lambda row: int(row["metadata"].get("deliveredAt" if mode == 1 else "paidAt", 0) or 0), reverse=True)
+        rows.sort(key=lambda row: (row["metadata"].get("deliveredAt") or row["metadata"].get("completedAt") or 0)
+                  if history else (row["metadata"].get("paidAt") or 0), reverse=True)
         matched_count = len(rows)
         rows = rows[:self._list_limits["shipping"]]
         self.shipping_more.setVisible(matched_count > len(rows))
-        basis = "배송완료일" if mode == 1 else "입금확인일"
+        basis = "배송완료일" if history else "입금확인일"
         self.shipping_filter_summary.setText(
             f"총 {matched_count:,}건 · 표시 {len(rows):,}건 · {self.shipping_period.description()} · {basis} 기준")
         self.set_page_count(self.PAGE_SHIPPING, matched_count)
         self.shipping_rows = rows
         self.shipping_table.blockSignals(True)
+        if self.shipping_table.isColumnHidden(7) == history:
+            columns = (*self.shipping_columns, (7, 1, 115), (8, 1, 125)) if history else self.shipping_columns
+            self.shipping_table.set_column_layout(columns)
         self.shipping_table.set_empty_message(
+            "조회 기간과 검색 조건에 맞는 배송완료 주문이 없습니다." if history else
             "검색·상태 조건에 맞는 배송 주문이 없습니다." if query or mode else
             "송장을 준비할 주문이 없습니다.\n판매관리에서 주소를 입력하고 ‘주소확인 · 송장 준비’를 눌러주세요. 송장번호는 나중에 등록할 수 있습니다.")
-        fill_table(self.shipping_table, [(sale_number(r), r["private"]["order"].get("receiverName", ""), r["private"]["order"]["customerPhone"],
-            " ".join(filter(None, (r["private"]["order"].get("roadAddress"), r["private"]["order"].get("detailAddress")))), r["metadata"]["totalQty"],
-            ("출고 대기" if shipping_ready(r["private"]["order"]) else "송장 발급 대기")
-            if r["metadata"]["status"] == "입금확인" else r["metadata"]["status"],
-            tracking_number(r["private"]["order"]) or "발급 대기") for r in rows])
+        table_rows = []
+        for row in rows:
+            meta, order = row["metadata"], row["private"]["order"]
+            status = meta["status"]
+            if status == "입금확인":
+                status = "출고 대기" if shipping_ready(order) else "송장 발급 대기"
+            elif status == "판매완료":
+                status = "배송완료"
+            address = " ".join(filter(None, (order.get("roadAddress"), order.get("detailAddress"))))
+            table_rows.append((
+                sale_number(row), order.get("receiverName", ""), order.get("customerPhone", ""), address,
+                meta["totalQty"], status, tracking_number(order) or ("—" if history else "발급 대기"),
+                first_date(meta.get("deliveredAt"), meta.get("completedAt")) or "—",
+                money(meta["totalPrice"] + meta.get("taxAmount", 0)),
+            ))
+        fill_table(self.shipping_table, table_rows)
         self.shipping_table.clearSelection()
         self.shipping_table.setCurrentCell(-1, -1)
         selection = self.shipping_table.selectionModel()
@@ -6262,16 +6285,20 @@ class SellerWindow(MainWindow):
             return
         selected = self.selected_shipping()
         self.tracking_input.setText(tracking_number(selected[0]["private"]["order"]) if len(selected) == 1 else "")
-        guidance = "송장을 준비할 주문을 선택하세요. Ctrl·Shift로 여러 건을 선택할 수 있습니다."
+        history = self.shipping_filter.currentIndex() == 1
+        delivered = bool(selected) and all(row["metadata"]["status"] in ("배송완료", "판매완료") for row in selected)
+        self.shipping_edit.setText("주문 상세 보기" if history or delivered else "배송정보 수정")
+        guidance = ("배송완료 주문을 선택해 상세를 확인하세요." if history else
+                    "송장을 준비할 주문을 선택하세요. Ctrl·Shift로 여러 건을 선택할 수 있습니다.")
         if selected:
-            if all(row["metadata"]["status"] in ("배송완료", "판매완료") for row in selected):
-                guidance = "배송완료 이력 · 조회 및 출력"
+            if delivered:
+                guidance = "배송완료 이력 · 주문 상세에서 품목과 금액을 볼 수 있습니다."
+            elif any(not sale_number(row).startswith("SOLD-") for row in selected):
+                guidance = "SOLD 번호 발급 대기 · 판매관리에서 ‘서버로부터 가져오기’를 먼저 눌러주세요."
             elif all(shipping_ready(row["private"]["order"]) for row in selected):
                 guidance = "송장 등록됨 · 실제 배송 후 배송완료 처리"
             else:
                 guidance = "로젠 XLS 저장 → 송장 발급 → 송장번호 반영"
-            if any(not sale_number(row).startswith("SOLD-") for row in selected):
-                guidance = "SOLD 번호 발급 대기 · 판매관리에서 ‘서버로부터 가져오기’를 먼저 눌러주세요."
         self.shipping_status.setText(f"선택 {len(selected)}건 / 목록 {len(self.shipping_rows)}건 · " + guidance)
         self.update_controls()
 
@@ -6499,11 +6526,34 @@ class SellerWindow(MainWindow):
         meta = row["metadata"]
         self.run_job("배송완료 처리 중…",
                      lambda: self.manager.save_sale(meta["orderNumber"], meta["revision"], {}, "배송완료"),
-                     self.shipping_completed)
+                     lambda value: self.shipping_completed(value, meta["orderNumber"]))
 
-    def shipping_completed(self, value):
+    def shipping_completed(self, value, number):
         self.apply_view(value)
+        if any(row["metadata"]["orderNumber"] == number and row["metadata"]["status"] in ("배송완료", "판매완료")
+               for row in self.data["sales"]):
+            self.open_completed_shipping(number)
         self.message.setText(value.get("transferNotice") or "배송완료 상태를 저장했습니다.")
+
+    def open_completed_shipping(self, number=None):
+        for widget in (self.shipping_search, self.shipping_filter):
+            widget.blockSignals(True)
+        self.shipping_search.clear()
+        self.shipping_filter.setCurrentIndex(1)
+        for widget in (self.shipping_search, self.shipping_filter):
+            widget.blockSignals(False)
+        self.shipping_period.set_key("all")
+        self.navigate(self.PAGE_SHIPPING)
+        if number is not None:
+            matches = [i for i, row in enumerate(self.shipping_rows) if row["metadata"]["orderNumber"] == number]
+            if not matches:
+                self.shipping_search.setText(number)
+                matches = [i for i, row in enumerate(self.shipping_rows) if row["metadata"]["orderNumber"] == number]
+            if len(matches) == 1:
+                index = matches[0]
+                self.shipping_table.clearSelection()
+                self.shipping_table.selectRow(index)
+                self.shipping_table.scrollToItem(self.shipping_table.item(index, 0))
 
     def save_tracking(self):
         if not self.manager or self.task or getattr(self, "demo_mode", False):
