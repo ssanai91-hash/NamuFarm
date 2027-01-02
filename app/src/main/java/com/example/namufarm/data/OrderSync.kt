@@ -278,7 +278,7 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
         } == true
     }
     /** Page validation happens before any local mutation. Partial imports never delete all orders. */
-    private suspend fun pull(full: Boolean = false): Pair<Int, String?> {
+    private suspend fun pull(full: Boolean = false, leftovers: MutableSet<String>? = null): Pair<Int, String?> {
         if (full && !prefs.getBoolean(namespace + "fullScan", false)) {
             check(prefs.edit().putLong(namespace + "cursor", 0).putBoolean(namespace + "fullScan", true).commit())
         }
@@ -310,9 +310,8 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
                         if (state != null) applyDeletion(state, row)
                         else {
                             cache(row)
-                            if (dao.findOrdersByNumber(number).isNotEmpty()) {
-                                blocked = "서버에서 삭제된 주문 $number 의 기기 연결을 확인해주세요. 번호만으로 삭제하지 않았습니다."
-                            }
+                            // Never guess by number alone, but one unlinked copy must not stop every later order.
+                            if (dao.findOrdersByNumber(number).isNotEmpty()) leftovers?.add(number)
                         }
                     }
                     continue // Archived rows without identity cannot delete a guessed local order.
@@ -375,7 +374,8 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
         try {
             ready()
             recoverImports()
-            var pullResult = pull(full = true)
+            val leftovers = linkedSetOf<String>()
+            var pullResult = pull(full = true, leftovers = leftovers)
             var received = pullResult.first
             var sent = 0; val errors = mutableListOf<String>()
             val blockedNumbers = mutableSetOf<String>()
@@ -391,11 +391,15 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
                 }
             }
             // Re-read after uploads. A bad initial page/network response throws before any push.
-            pullResult = pull()
+            pullResult = pull(leftovers = leftovers)
             received += pullResult.first
             val legacy = unresolvedNumbers().size
             val count = dao.getAllPendingSync().count { it.syncType == PendingSyncType.ORDER_V2 }
+            val remaining = leftovers.filter { dao.findOrdersByNumber(it).isNotEmpty() }
             val messages = errors.take(3) + listOfNotNull(pullResult.second) +
+                (if (remaining.isEmpty()) emptyList() else listOf("서버에서 삭제됐지만 이 기기에 남은 주문: ${remaining.take(3).joinToString(", ")}" +
+                    (if (remaining.size > 3) " 외 ${remaining.size - 3}건" else "") +
+                    " · 필요 없으면 주문 상세의 휴지통으로 삭제해주세요.")) +
                 if (legacy > 0) listOf("기존 주문 $legacy 건은 ‘주문 연결 확인’이 필요합니다.") else emptyList()
             OrderSyncOutcome(messages.isEmpty() && count == 0, "주문 전송 $sent 건 · 가져오기 $received 건 · 대기 $count 건" +
                 if (messages.isEmpty()) "" else "\n" + messages.joinToString("\n"))
@@ -416,6 +420,14 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
         var body = value.getAsJsonObject("body")
         if (body == null) {
             val kind = OrderProtocol.text(value, "kind")
+            if (state == null && kind == "delete") {
+                // The user explicitly deleted this unlinked copy, and the server already confirmed the same number deleted.
+                val receipt = lastFor(local)
+                if (receipt != null && receipt.get("deleted")?.asBoolean == true) {
+                    applyDeletion(newLink(local, local), receipt)
+                    return
+                }
+            }
             if (state == null) {
                 check(kind == "new") { "주문 연결 정보가 없습니다. 먼저 서버 주문에 연결해주세요." }
                 val server = value.get("serverNumber")?.asString ?: reserve("order:" + OrderProtocol.text(value, "eventId"))

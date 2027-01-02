@@ -123,6 +123,8 @@ class SalesWorkspace:
                 and not {r["metadata"]["orderNumber"] for r in rows}.intersection(deleted),
                 "서버 판매 삭제 이력이 이전 상태여서 기존 자료를 유지합니다.")
         self.vault.backup("download_sales", min_interval=60 * 60)
+        # 다른 기기에서 삭제한 주문도 연결 견적의 입금확인 이력은 남긴다.
+        self._keep_quotes_paid([r for r in self.vault.rows("sales") if r["metadata"]["orderNumber"] in deleted])
         # Download never uploads an old local edit. Keep it in encrypted recovery history.
         self.vault.apply_server_sales(rows, cursor, deleted)
         self.sales_snapshot_verified = True

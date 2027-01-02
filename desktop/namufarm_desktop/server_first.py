@@ -230,6 +230,7 @@ class ServerFirst:
                     self.vault.acknowledge(op["id"])
                 else:
                     require(number in deleted, "서버 삭제를 확인하지 못했습니다. 서버 원본을 유지합니다.")
+                    self._keep_quotes_paid([r for r in self.vault.rows("sales") if r["metadata"]["orderNumber"] == number])
                     self.vault.acknowledge(op["id"])
                     self.local_copy_view()
             else:

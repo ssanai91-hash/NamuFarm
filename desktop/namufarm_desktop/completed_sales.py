@@ -31,7 +31,7 @@ class CompletedPage(QWidget):
     def __init__(self, owner):
         super().__init__()
         self.owner, self.rows, self.matched, self.limit = owner, [], [], 50
-        self.blocked = False
+        self.blocked, self.deleting = False, set()
         self.summary_text, self.totals = "", {key: (0, 0) for key, _title in self.PERIODS}
         layout = self.page_layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -115,6 +115,9 @@ class CompletedPage(QWidget):
             picked = [row for row in done if key == "all" or
                       (day := completed_day(row["metadata"])) is not None and starts[key] <= day <= today]
             self.totals[key] = (len(picked), sum(map(sale_amount, picked)))
+        # 삭제를 눌렀지만 서버 확인을 받지 못한 주문. 확인 전까지는 매출에 그대로 남는다.
+        self.deleting = {op["payload"]["orderNumber"] for op in owner.data.get("pending", []) if op.get("action") == "delete_sale"}
+        waiting = sum(row["metadata"]["orderNumber"] in self.deleting for row in done)
         query = self.search.text().strip().casefold()
         phone_query = query.replace("-", "").replace(" ", "")
         self.matched = []
@@ -133,6 +136,7 @@ class CompletedPage(QWidget):
         self.more.setVisible(self.has_more() and not owner.modern_list_active("completed"))
         self.summary_text = (("집계 보류 · " if self.blocked else f"{len(self.matched):,}건 · {money(sum(map(sale_amount, self.matched)))} · ")
                              + f"{self.period.description()} · 배송완료일 기준"
+                             + (f" · 삭제 대기 {waiting:,}건" if waiting else "")
                              + (" · 주문 연결 중복 확인 필요" if duplicate else "")
                              + (" · 일부 자료 읽기 실패" if owner.data.get("saleReadError") else ""))
         self.table.blockSignals(True)

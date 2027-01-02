@@ -1457,6 +1457,19 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
         # must not turn a completed deletion into an apparent save failure.
         return self.local_copy_view()
 
+    def _keep_quotes_paid(self, rows):
+        """주문이 지워져도 연결된 견적이 입금 대기로 되살아나지 않게 입금확인 이력을 남긴다."""
+        orders = [(row["metadata"]["orderNumber"], self.decode_sale(row)["order"]) for row in rows]
+        quotes, changed = self._local_quotes(), False
+        for quote in quotes:
+            if quote["quoteStatus"] != "입금확인" and any(
+                    "PC_" + quote["id"] == number or order.get("sourceDraftId") == quote["id"]
+                    or (quote.get("sourceRequestId") and order.get("sourceRequestId") == quote["sourceRequestId"])
+                    for number, order in orders):
+                quote["quoteStatus"], changed = "입금확인", True
+        if changed:
+            self.vault.save_preference("confirmed_quotes", quotes)
+
     @serialized
     def delete_completed_sale_everywhere(self, number, expected_revision):
         """Use the existing server delete journal; never remove a live row before verified ACK."""
@@ -1489,6 +1502,7 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
                          "payload": {"eventId": event, "orderNumber": number, "revision": expected_revision}}
             self.vault.backup("delete_completed_sale")
             self.vault.queue(operation)
+        self._keep_quotes_paid([row])  # 삭제가 실패해도 이미 입금된 견적이라는 사실은 같다.
         if number in deleted:
             # The exact server tombstone is already visible, for example after a lost ACK.
             self.vault.acknowledge(operation["id"])

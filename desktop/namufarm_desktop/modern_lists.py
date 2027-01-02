@@ -389,7 +389,9 @@ class CompletedListAdapter(ListAdapter):
             cell = lambda column: self.table.item(index, column).text()
             result.append({**{k: v for k, v in person(order.get("customerName"), "").items() if k != "phone"}, "id": key,
                            "ref": cell(0), "items": cell(4), "amount": cell(6), "date": "판매완료일  " + cell(1),
-                           "status": "판매완료", "tone": DONE_TONE, "extra": ""})
+                           **({"status": "삭제 대기", "tone": SALE_TONES["구매취소"], "extra": "휴지통을 다시 눌러주세요"}
+                              if row["metadata"]["orderNumber"] in self.page.deleting else
+                              {"status": "판매완료", "tone": DONE_TONE, "extra": ""})})
         return result
 
     def detail(self, index):
