@@ -20,7 +20,7 @@ except Exception:  # pragma: no cover - 환경에 따라 다름
 
 
 def qml_available():
-    return QQuickWidget is not None and all((QML_DIR / name).is_file() for name in ("Dashboard.qml", "Requests.qml", "Workbench.qml"))
+    return QQuickWidget is not None and all((QML_DIR / name).is_file() for name in ("Dashboard.qml", "Requests.qml", "Workbench.qml", "ListPage.qml"))
 
 
 def use_software_rendering():
@@ -174,6 +174,7 @@ class RequestsBridge(QObject):
 class ModernRequests(QWidget):
     def __init__(self, select, open_request, delete, parent=None):
         super().__init__(parent)
+        self.hide()  # 준비에 실패하면 숨은 채로 남아 기존 화면을 가리지 않는다.
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.view = QQuickWidget(self)

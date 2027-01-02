@@ -4185,6 +4185,7 @@ class SellerWindow(MainWindow):
         self.tray_icon = None
         self.page_counts = {}
         self._list_limits = {"draft": 50, "sale": 50, "shipping": 50}
+        self._list_has_more, self.modern_lists, self.modern_lists_on = {}, {}, False
         super().__init__(vault_path)
         self.setWindowTitle(f"나무팜 판매관리 | Ver {__version__}")
         fit_fhd_workspace(self)
@@ -4524,6 +4525,7 @@ class SellerWindow(MainWindow):
             self.refresh_storage_status()
             self.refresh_request_detail()
             self.refresh_sale_detail()
+            self.sync_modern_lists()
 
     def update_responsive_layout(self):
         # Qt geometry is in logical pixels: 1920x1200 at 150% is about 1280x800.
@@ -4806,8 +4808,27 @@ class SellerWindow(MainWindow):
             self.request_splitter.show()
 
     def progress_toast_inset(self):
-        view = getattr(self, "modern_requests", None)
-        return view.detail_inset() if view is not None and view.isVisible() else 0
+        views = [getattr(self, "modern_requests", None), *self.modern_lists.values()]
+        return next((view.detail_inset() for view in views if view is not None and view.isVisible()), 0)
+
+    def modern_list_active(self, kind):
+        return kind in self.modern_lists and self.modern_lists_on
+
+    def sync_modern_lists(self):
+        if not self.modern_lists_on:
+            return
+        large = bool(QApplication.instance().property("namufarmLargeFont"))
+        try:
+            for view in self.modern_lists.values():
+                view.sync(self.task is not None, large)
+        except Exception as error:  # 표시 실패가 업무를 막지 않도록 기존 목록으로 돌아간다.
+            self.set_modern_lists(False)
+            self.message.setText("새 목록 표시 오류로 기존 목록을 사용합니다 · " + str(error)[:160])
+
+    def set_modern_lists(self, active):
+        self.modern_lists_on = bool(active and self.modern_lists)
+        for view in self.modern_lists.values():
+            view.set_active(self.modern_lists_on)
 
     def update_sidebar_clock(self):
         current = datetime.now(SEOUL)
@@ -4998,6 +5019,7 @@ class SellerWindow(MainWindow):
         self.draft_table.itemSelectionChanged.connect(self.update_controls)
         self.draft_table.itemDoubleClicked.connect(self.open_draft)
         layout.addWidget(self.draft_table)
+        self.draft_page_layout = layout  # V2 QML 목록을 표 자리에 나란히 둔다.
         self.draft_more = button("50건 더 보기", lambda: self.more_list_rows("draft"))
         self.draft_more.hide()
         layout.addWidget(self.draft_more)
@@ -5144,6 +5166,7 @@ class SellerWindow(MainWindow):
         self.sale_splitter.setSizes([700, 400])
         self.sale_splitter.setStretchFactor(0, 1)
         layout.addWidget(self.sale_splitter, 1)
+        self.sale_page_layout = layout
         self.sale_more = button("50건 더 보기", lambda: self.more_list_rows("sale"))
         self.sale_more.hide()
         layout.addWidget(self.sale_more)
@@ -5473,7 +5496,7 @@ class SellerWindow(MainWindow):
         """V2 QML 화면 켜기/끄기. 불러오기 실패 시 기존 화면으로 돌아가고 설정을 끈다."""
         enabled = bool(enabled)
         self.ui_settings.setValue("ui/modernUi", enabled)
-        if enabled and (self.modern_dashboard is None or self.modern_requests is None):
+        if enabled and (self.modern_dashboard is None or self.modern_requests is None or not self.modern_lists):
             from .modern_ui import ModernDashboard, ModernRequests, qml_available
             try:
                 if not qml_available():
@@ -5484,13 +5507,20 @@ class SellerWindow(MainWindow):
                     self.modern_dashboard.view.sceneGraphError.connect(self.modern_graphics_failed)
                     self.dashboard_stack.addWidget(self.modern_dashboard)
                 # 열기·삭제는 기존 버튼을 눌러 활성 조건과 삭제 확인창을 그대로 거친다.
-                self.modern_requests = ModernRequests(self.select_request_id, self.request_quote_button.click,
-                                                      self.delete_button.click, self)
-                self.modern_requests.view.sceneGraphError.connect(self.modern_graphics_failed)
-                self.request_page_layout.insertWidget(
-                    self.request_page_layout.indexOf(self.request_splitter) + 1, self.modern_requests, 1)
+                if self.modern_requests is None:
+                    self.modern_requests = ModernRequests(self.select_request_id, self.request_quote_button.click,
+                                                          self.delete_button.click, self)
+                    self.modern_requests.view.sceneGraphError.connect(self.modern_graphics_failed)
+                    self.request_page_layout.insertWidget(
+                        self.request_page_layout.indexOf(self.request_splitter) + 1, self.modern_requests, 1)
+                from .modern_lists import ModernList, QuoteListAdapter, SaleListAdapter
+                views = {"draft": ModernList(QuoteListAdapter(self), self), "sale": ModernList(SaleListAdapter(self), self)}
+                for kind, page_layout, anchor in (("draft", self.draft_page_layout, self.draft_table),
+                                                  ("sale", self.sale_page_layout, self.sale_splitter)):
+                    views[kind].view.sceneGraphError.connect(self.modern_graphics_failed)
+                    page_layout.insertWidget(page_layout.indexOf(anchor) + 1, views[kind], 1)
+                self.modern_lists = views
             except Exception as error:
-                self.modern_requests = None
                 self.message.setText("새 화면을 불러오지 못해 기존 화면을 사용합니다 · " + str(error)[:160])
                 self.modern_ui_check.blockSignals(True)
                 self.modern_ui_check.setChecked(False)
@@ -5502,10 +5532,12 @@ class SellerWindow(MainWindow):
         if self.modern_requests is not None:
             self.request_splitter.setVisible(not enabled)
             self.modern_requests.setVisible(enabled)
+        self.set_modern_lists(enabled)
         if not enabled and self.progress_toast:
             self.progress_toast.dismiss()
         self.refresh_dashboard()
         self.sync_modern_requests()
+        self.sync_modern_lists()
 
     def attach_modern_workbench(self, dialog):
         """V2 작업대를 덮는다. 실패하면 기존 작업대를 그대로 쓴다."""
@@ -5869,6 +5901,7 @@ class SellerWindow(MainWindow):
                 widget.setEnabled(False)
         self.tracking_input.setReadOnly(not self.tracking_save.isEnabled())
         self.refresh_storage_status()
+        self.sync_modern_lists()
 
     def apply_view(self, value):
         super().apply_view(value)
@@ -5927,7 +5960,8 @@ class SellerWindow(MainWindow):
                                draft.get("customerPhone", "").replace("-", "").replace(" ", ""))]
         matched_count = len(draft_pairs)
         draft_pairs = draft_pairs[:self._list_limits["draft"]]
-        self.draft_more.setVisible(matched_count > len(draft_pairs))
+        self._list_has_more["draft"] = matched_count > len(draft_pairs)
+        self.draft_more.setVisible(self._list_has_more["draft"] and not self.modern_list_active("draft"))
         self.draft_filter_summary.setText(
             f"총 {matched_count:,}건 · 표시 {len(draft_pairs):,}건 · {self.draft_period.description()} · 확정일 기준(이전 자료는 작성일)")
         previous_index = self.draft_table.currentRow()
@@ -6025,7 +6059,8 @@ class SellerWindow(MainWindow):
         )
         matched_count = len(rows)
         rows = rows[:self._list_limits["sale"]]
-        self.sale_more.setVisible(matched_count > len(rows))
+        self._list_has_more["sale"] = matched_count > len(rows)
+        self.sale_more.setVisible(self._list_has_more["sale"] and not self.modern_list_active("sale"))
         self.sale_filter_summary.setText(
             f"총 {matched_count:,}건 · 표시 {len(rows):,}건 · {self.sale_period.description()} · 입금확인일 기준(이전 자료는 주문일)"
             + (" · 주문 연결 중복 확인 필요" if duplicate_orders else "")
