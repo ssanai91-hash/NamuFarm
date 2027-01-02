@@ -1,8 +1,9 @@
 """Per-row seedling search with an offline base catalog and cached nursery names."""
 from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QDialog, QGridLayout, QHBoxLayout,
-    QLabel, QLineEdit, QListWidget, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QGridLayout, QHBoxLayout,
+    QLineEdit, QListWidget, QPushButton, QSizePolicy, QWidget)
 
+from .notice import CardDialog
 from .nursery import INITIALS, initial
 from .ui_icons import set_button_icon
 
@@ -76,18 +77,18 @@ class SpeciesNameEditor(QWidget):
         return super().eventFilter(watched, event)
 
 
-class QuoteSpeciesPicker(QDialog):
+class QuoteSpeciesPicker(CardDialog):
     def __init__(self, names, current="", parent=None, notice=""):
-        super().__init__(parent)
-        self.setWindowTitle("묘목 초성검색")
-        self.resize(680, 540)
+        super().__init__(parent, "묘목 초성검색", 700)
         self.names = sorted(set(DEFAULT_SPECIES_NAMES) |
                             {str(name).strip() for name in names if str(name).strip()})
         self.selected_initial = ""
         self.selected_name = ""
         self.notice = "기본 묘목 목록이 포함되어 있습니다. " + notice
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("초성을 누르고 묘목을 선택해주세요."))
+        layout = self.body
+        layout.setSpacing(12)
+        layout.addWidget(self.text("묘목 고르기", "noticeTitle"))
+        layout.addWidget(self.text("초성을 누르고 묘목을 선택해주세요."))
         self.search = QLineEdit()
         self.search.setPlaceholderText("묘목명 또는 초성 입력")
         self.search.setAccessibleName("묘목 검색")
@@ -109,17 +110,21 @@ class QuoteSpeciesPicker(QDialog):
         self.results.setAccessibleName("검색된 묘목 목록")
         self.results.itemDoubleClicked.connect(lambda _item: self.accept_selection())
         self.results.itemSelectionChanged.connect(self.update_selection)
+        self.results.setFixedHeight(round(300 * self.scale))
+        self.results.setStyleSheet(f"QListWidget{{background:#15181B;border:1px solid #434C55;border-radius:12px;padding:6px;font-size:{round(18 * self.scale)}px;}}"
+                                   "QListWidget::item{min-height:40px;padding:0 10px;border-radius:8px;}"
+                                   "QListWidget::item:selected{background:#2F5B45;color:#FFFFFF;}")
         layout.addWidget(self.results, 1)
-        self.status = QLabel(self.notice)
-        self.status.setWordWrap(True)
+        self.status = self.text(self.notice)
         layout.addWidget(self.status)
         actions = QHBoxLayout()
+        actions.setSpacing(10)
         actions.addStretch()
         cancel = QPushButton("취소")
         cancel.clicked.connect(self.reject)
         actions.addWidget(cancel)
         self.choose_button = QPushButton("묘목 선택")
-        self.choose_button.setObjectName("primary")
+        self.choose_button.setProperty("tone", "main")
         self.choose_button.clicked.connect(self.accept_selection)
         self.choose_button.setEnabled(False)
         actions.addWidget(self.choose_button)

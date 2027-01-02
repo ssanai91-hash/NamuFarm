@@ -1,8 +1,8 @@
 """Nursery pages read the PC cache; only an explicit sync uses the server."""
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-    QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLCDNumber, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialogButtonBox,
+    QGridLayout, QHBoxLayout, QLabel, QLCDNumber, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QPushButton, QSizePolicy, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from . import notice
@@ -11,21 +11,21 @@ from .errors import UserError
 from .nursery import INITIALS, NurseryStore, initial
 from .species_purposes import (PURPOSES, category_error, format_category, matches_purpose, parse_category,
                                suggest_purpose_labels)
-from .ui_theme import TOKENS, work_window_header, set_button_tier
+from .ui_theme import TOKENS
 from .visuals import concept_icon, farm_avatar, species_icon
 
 # English initials follow how the letter is read in Korean (JB → 제이 → ㅈ), as in the Android app.
 _LATIN_INITIALS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ㅇㅂㅅㄷㅇㅇㅈㅇㅇㅈㅋㅇㅇㅇㅇㅍㅋㅇㅇㅌㅇㅂㄷㅇㅇㅈ"))
 
 
-def tier_dialog_buttons(buttons):
-    """저장은 가장 크게, 취소는 가장 약하게 (작업창 공통 버튼 위계)."""
-    save = buttons.button(QDialogButtonBox.StandardButton.Save)
-    cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
-    if save is not None:
-        set_button_tier(save, 'main')
-    if cancel is not None:
-        set_button_tier(cancel, 'quiet')
+def error_line(dialog):
+    """저장하지 못한 이유. 문구가 있을 때만 자리를 차지한다."""
+    line = dialog.text('')
+    line.setStyleSheet('color:' + TOKENS['danger'] + ';font-weight:700;')
+    line.hide()
+    dialog.body.addWidget(line)
+    return line
+
 
 def stock_initial(name):
     first = initial(name or "")
@@ -327,11 +327,10 @@ class NurseryPage(QWidget):
     def edit(self, row=None):
         if self.owner.task or self.state is None:
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle(('농원' if self.kind == 'farms' else '묘목') + (' 수정' if row else ' 추가'))
-        dialog.setMinimumWidth(600 if self.kind == 'species' else 460)
-        form = QFormLayout(dialog)
-        form.addRow(work_window_header(dialog.windowTitle(), 'nursery'))
+        dialog = notice.CardDialog(self, ('농원' if self.kind == 'farms' else '묘목') + (' 수정' if row else ' 추가'),
+                                   640 if self.kind == 'species' else 560)
+        dialog.body.addWidget(dialog.text(dialog.windowTitle(), 'noticeTitle'))
+        cells = []
         labels = [('farmName', '농원명'), ('address', '주소'), ('phone', '전화번호'), ('memo', '메모')] if self.kind == 'farms' else [
             ('speciesName', '묘목명'), ('chosung', '초성'), ('farmName', '농원사용명'), ('category', '분류'), ('memo', '메모')]
         inputs = {}
@@ -340,11 +339,17 @@ class NurseryPage(QWidget):
             if self.kind == 'species' and name == 'category':
                 purpose_editor = SpeciesPurposeEditor((row or {}).get('category', ''),
                     (row or {}).get('speciesName', ''), new_species=row is None)
-                form.addRow('용도 (여러 개 선택)', purpose_editor)
+                cells.append(('용도 (여러 개 선택)', purpose_editor, 2))
                 continue
             entry = QLineEdit(str((row or {}).get(name, '')))
             inputs[name] = entry
-            form.addRow(title, entry)
+            cells.append((title, entry, 2 if name in ('address', 'memo') else 1))
+        if self.kind == 'farms':
+            cells.insert(1, cells.pop(2))  # 농원명 · 전화번호를 한 줄에
+        else:
+            cells.insert(3, cells.pop(4))  # 용도 고르기는 맨 아래에
+            cells[2] = (*cells[2][:2], 2)
+        dialog.form(cells)
         if self.kind == 'species':
             inputs['chosung'].setReadOnly(True)
             inputs['chosung'].setText(initial(inputs['speciesName'].text()))
@@ -353,13 +358,11 @@ class NurseryPage(QWidget):
         active = QCheckBox('사용')
         active.setChecked(bool((row or {}).get('isActive', 1)))
         if self.kind == 'species':
-            form.addRow('사용 여부', active)
-        message = QLabel('')
-        message.setWordWrap(True)
-        form.addRow(message)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        tier_dialog_buttons(buttons)
-        form.addRow(buttons)
+            active.setText('사용 중인 묘목')
+            dialog.body.addWidget(active)
+        message = error_line(dialog)
+        buttons = notice.name_buttons(QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel))
+        dialog.body.addWidget(buttons)
         if purpose_editor is not None:
             def update_category_validation():
                 buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(purpose_editor.error() is None)
@@ -375,6 +378,7 @@ class NurseryPage(QWidget):
                 self.store().save(self.kind, values, row['_key'] if row else None)
             except (UserError, ValueError) as error:
                 message.setText(str(error))
+                message.show()
                 return
             dialog.accept()
             self.changed()
@@ -562,18 +566,17 @@ class NurseryPage(QWidget):
         items = self._low_stock()
         if not items:
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle(f'20주 이하 남은 재고 {len(items)}건')
-        dialog.setMinimumWidth(520)
-        box = QVBoxLayout(dialog)
-        box.addWidget(work_window_header('남은 재고 확인', 'nursery', dialog.windowTitle()))
-        box.addWidget(QLabel('농원·묘목별 합계 수량 기준입니다. 두 번 누르면 그 농원 재고로 이동합니다.'))
+        dialog = notice.CardDialog(self, f'20주 이하 남은 재고 {len(items)}건', 620)
+        box = dialog.body
+        dialog.heading(dialog.windowTitle(), 'warn')
+        box.addWidget(dialog.text('농원·묘목별 합계 수량 기준입니다. 두 번 누르면 그 농원 재고로 이동합니다.'))
         grid = table(['농원', '묘목', '남은 수량'])
         grid.setIconSize(QSize(24, 24))
         fill_table(grid, [(farm, plant, f'{total:,}주') for farm, plant, total, _ in items])
         for index, (farm, plant, total, _) in enumerate(items):
             grid.item(index, 0).setIcon(farm_avatar(farm, 24))
             grid.item(index, 2).setForeground(QColor('#F19B94'))
+        grid.setFixedHeight(min(420, 70 + 46 * len(items)))
         box.addWidget(grid, 1)
         def open_farm(*_):
             index = grid.currentRow()
@@ -583,7 +586,7 @@ class NurseryPage(QWidget):
                 dialog.accept()
                 self.refresh_stock()
         grid.itemDoubleClicked.connect(open_farm)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons = notice.name_buttons(QDialogButtonBox(QDialogButtonBox.StandardButton.Close))
         buttons.rejected.connect(dialog.reject)
         box.addWidget(buttons)
         dialog.exec()
@@ -738,10 +741,12 @@ class NurseryPage(QWidget):
         sk = row.get('speciesKey') or (self.stock_key if self.stock_mode == 'species' else None)
         if not (fk or sk) or self.owner.task:
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle('재고 수정' if existing else '재고 추가')
-        form = QFormLayout(dialog)
-        form.addRow(work_window_header(dialog.windowTitle(), 'nursery'))
+        dialog = notice.CardDialog(self, '재고 수정' if existing else '재고 추가', 600)
+        dialog.body.addWidget(dialog.text(dialog.windowTitle(), 'noticeTitle'))
+        named = [next((r[name] for r in (self.state or {}).get(kind, []) if r['_key'] == key), '')
+                 for kind, name, key in (('farms', 'farmName', fk), ('species', 'speciesName', sk)) if key]
+        dialog.body.addWidget(dialog.text(' · '.join(filter(None, named)), 'noticeLead'))  # 어느 재고인지 항상 보이게
+        cells = []
         other = None
         if not fk or not sk:
             # 농원별에서는 묘목을, 묘목별에서는 농원을 골라 새 재고를 넣는다.
@@ -752,26 +757,24 @@ class NurseryPage(QWidget):
                 if not record.get('_deleted') and record.get('isActive', 1):
                     other.addItem(farm_avatar(record[name_key], 22) if kind == 'farms' else
                                   species_icon(record[name_key], record.get('category', ''), 22), record[name_key], record['_key'])
-            form.addRow('농원' if not fk else '묘목', other)
+            cells.append(('농원' if not fk else '묘목', other, 6))
         inputs = {}
         for key, title, default in (('quality', '등급', '상묘'), ('age', '연생', '1년생'), ('size', '규격', ''), ('plantType', '재배형태', '실생')):
             item = QLineEdit(row.get(key, default))
             item.setEnabled(not existing)
             inputs[key] = item
-            form.addRow(title, item)
+            cells.append((title, item, 3))
         for key, title in (('quantity', '수량'), ('wholesalePrice', '도매단가'), ('retailPrice', '판매단가')):
             item = QSpinBox()
             item.setRange(0, 2147483647)
             item.setGroupSeparatorShown(True)
             item.setValue(row.get(key, 0))
             inputs[key] = item
-            form.addRow(title, item)
-        message = QLabel('')
-        message.setWordWrap(True)
-        form.addRow(message)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        tier_dialog_buttons(buttons)
-        form.addRow(buttons)
+            cells.append((title, item, 2))
+        dialog.form(cells, 6)
+        message = error_line(dialog)
+        buttons = notice.name_buttons(QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel))
+        dialog.body.addWidget(buttons)
         def save():
             try:
                 values = {k: v.value() if isinstance(v, QSpinBox) else v.text() for k, v in inputs.items()}
@@ -781,6 +784,7 @@ class NurseryPage(QWidget):
                 self.store().save('inventory', {**values, 'farmKey': fk or chosen, 'speciesKey': sk or chosen}, row.get('_key'))
             except UserError as error:
                 message.setText(str(error))
+                message.show()
                 return
             dialog.accept()
             self.changed()

@@ -3,8 +3,9 @@ from datetime import datetime, timedelta
 
 from PySide6.QtCore import QDate, Signal
 from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDialogButtonBox,
-                               QFormLayout, QHBoxLayout, QLabel, QWidget)
+                               QHBoxLayout, QWidget)
 
+from . import notice
 from .domain import SEOUL
 
 
@@ -49,21 +50,17 @@ class ListPeriodFilter(QWidget):
     def choose(self, index):
         key = self.combo.itemData(index)
         if key == "custom":
-            dialog = QDialog(self)
-            dialog.setWindowTitle("조회 기간 선택")
-            form = QFormLayout(dialog)
+            dialog = notice.CardDialog(self, "조회 기간 선택", 480)
+            dialog.body.addWidget(dialog.text("조회 기간 선택", "noticeTitle"))
             start, end = QDateEdit(QDate(self.custom_start.year, self.custom_start.month, self.custom_start.day)), QDateEdit(QDate(self.custom_end.year, self.custom_end.month, self.custom_end.day))
             for field in (start, end):
                 field.setCalendarPopup(True)
                 field.setDisplayFormat("yyyy-MM-dd")
-            form.addRow("시작일", start)
-            form.addRow("종료일", end)
-            error = QLabel("종료일은 시작일 이후로 선택해주세요.")
+            dialog.form((("시작일", start, 1), ("종료일", end, 1)))
+            error = dialog.text("종료일은 시작일 이후로 선택해주세요.", "noticeLead")
             error.hide()
-            form.addRow(error)
-            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-            buttons.button(QDialogButtonBox.StandardButton.Ok).setText("적용")
-            buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("취소")
+            dialog.body.addWidget(error)
+            buttons = notice.name_buttons(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel), "적용")
             def accept():
                 if start.date() > end.date():
                     error.show()
@@ -71,7 +68,7 @@ class ListPeriodFilter(QWidget):
                     dialog.accept()
             buttons.accepted.connect(accept)
             buttons.rejected.connect(dialog.reject)
-            form.addRow(buttons)
+            dialog.body.addWidget(buttons)
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 self.combo.setCurrentIndex(self.combo.findData(self.key))
                 return

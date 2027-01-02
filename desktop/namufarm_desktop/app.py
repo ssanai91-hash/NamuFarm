@@ -112,40 +112,38 @@ class Task(QThread):
             self.progress_source = None
 
 
-class UnlockDialog(QDialog):
+class UnlockDialog(notice.CardDialog):
     def __init__(self, vault_path, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("나무팜 PC 보관함 잠금 해제")
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("기존 PC 비밀번호를 한 번 입력해주세요. 다음 실행부터 자동으로 열립니다."))
+        super().__init__(parent, "나무팜 PC 보관함 잠금 해제")
+        self.heading("PC 보관함 잠금 해제", "info")
+        self.body.addWidget(self.text("기존 PC 비밀번호를 한 번 입력해주세요.\n다음 실행부터 자동으로 열립니다."))
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.password.setPlaceholderText("PC 보관함 비밀번호 · 12자 이상")
-        layout.addWidget(self.password)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        self.body.addWidget(self.password)
+        buttons = notice.name_buttons(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel), "잠금 해제")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        self.body.addWidget(buttons)
 
 
-class LegacyImportDialog(QDialog):
+class LegacyImportDialog(notice.CardDialog):
     def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("이전 자료 복원")
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("이전 버전 자료가 있다는 안내를 받은 경우에만 사용합니다."))
+        super().__init__(parent, "이전 자료 복원", 560)
+        self.heading("이전 자료 복원", "warn")
+        self.body.addWidget(self.text("이전 버전 자료가 있다는 안내를 받은 경우에만 사용합니다."))
         self.backup, self.password = QLineEdit(), QLineEdit()
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.password.setPlaceholderText("이전 백업 비밀번호")
         browse = QPushButton("이전 백업 선택")
+        browse.setAutoDefault(False)
         browse.clicked.connect(self.choose_backup)
-        layout.addWidget(self.backup)
-        layout.addWidget(browse)
-        layout.addWidget(self.password)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        self.form((("백업 파일", self.backup, 1), ("백업 비밀번호", self.password, 1)), 1)
+        self.body.addWidget(browse)
+        buttons = notice.name_buttons(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel), "복원")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        self.body.addWidget(buttons)
 
     def choose_backup(self):
         path, _ = QFileDialog.getOpenFileName(self, "이전 백업 선택", "", "이전 백업 (*.json)")
@@ -189,6 +187,8 @@ class ReportEmailDialog(DeliveryRecoveryTools, QDialog):
         actions.addStretch(1)
         actions.addWidget(self.send_button)
         self.setup_delivery_recovery(actions, "report_email")
+        actions.removeWidget(self.check_button)
+        actions.insertWidget(actions.indexOf(self.send_button), self.check_button)
         layout.addRow(actions)
         self.recipient.textChanged.connect(self.update_recipient)
         self.update_recipient()
@@ -1109,6 +1109,9 @@ class MainWindow(QMainWindow):
         dialog.setWindowTitle("동시 수정 충돌")
         dialog.resize(800, 500)
         layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(12)
+        layout.addWidget(work_window_header("동시 수정 충돌", "sales", "PC 내용과 서버 내용이 다릅니다"))
         layout.addWidget(QLabel("PC 수정은 아직 서버에 반영되지 않았습니다. 서버 내용을 확인하고 선택하세요."))
         comparison = table(["항목", "PC 전송 대기", "서버 최신"])
         local_order = self.manager.decode_sale(preview["operation"]["payload"])["order"]
@@ -1118,6 +1121,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(comparison)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         use_remote = buttons.addButton("PC 수정 버리고 서버 기록 사용", QDialogButtonBox.ButtonRole.AcceptRole)
+        notice.name_buttons(buttons)
         use_remote.clicked.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
@@ -1130,10 +1134,9 @@ class MainWindow(QMainWindow):
         self.run_job("자료 보관 상태 확인 중…", self.manager.vault.storage_status, self.show_storage_status, False)
 
     def show_storage_status(self, info):
-        dialog = QDialog(self)
-        dialog.setWindowTitle("자료 보관 상태")
-        dialog.resize(660, 440)
-        layout = QVBoxLayout(dialog)
+        dialog = notice.CardDialog(self, "자료 보관 상태", 720)
+        layout = dialog.body
+        dialog.heading("자료 보관 상태", "info")
         form = QFormLayout()
         folder_row = QHBoxLayout()
         path_label = QLabel(info["path"])
@@ -1145,7 +1148,7 @@ class MainWindow(QMainWindow):
         form.addRow("자료 폴더", folder_row)
         form.addRow("마지막 서버 동기화", QLabel(timestamp(info["lastSyncAt"]) if info["lastSyncAt"] else "기록 없음"))
         c = info["counts"]
-        for key, title in (("sales", "판매 outbox"), ("masters", "농원·묘목 대기"), ("inventory", "재고 대기"),
+        for key, title in (("sales", "판매 전송 대기"), ("masters", "농원·묘목 대기"), ("inventory", "재고 대기"),
                            ("inquiries", "고객문의 대기"), ("quote", "견적 저장 확인"), ("delivery", "견적·입금 안내 결과 확인"), ("other", "기타 농원 대기")):
             form.addRow(title, QLabel(f"{c[key]:,}건"))
         form.addRow("전송·결과 확인 대기 합계", QLabel(f"{info['totalPending']:,}건"))
@@ -1156,7 +1159,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(form)
         note = QLabel("동기화는 서버 자료를 PC에 반영합니다. 미반영 PC 수정과 관리자 해제 내역은 복구 기록에 보관합니다.\nPC를 옮기기 전에는 대기 내역과 복구 기록을 함께 확인하세요. 자료는 지금 Windows 계정에서만 열립니다.")
         note.setWordWrap(True); layout.addWidget(note)
-        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close = notice.name_buttons(QDialogButtonBox(QDialogButtonBox.StandardButton.Close))
         close.rejected.connect(dialog.reject); layout.addWidget(close)
         dialog.exec()
 

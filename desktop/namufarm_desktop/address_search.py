@@ -89,7 +89,7 @@ class AddressSearchDialog(QDialog):
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setObjectName("addressSearchDialog")
-        self.setStyleSheet("QDialog#addressSearchDialog{background:#15171A;border:2px solid #66747F;}"
+        self.setStyleSheet("QDialog#addressSearchDialog{background:#1C2024;border:1px solid #66747F;}"
                            "QDialog#addressSearchDialog QLabel{color:#E8EBED;font-size:15px;}"
                            "QDialog#addressSearchDialog QPushButton{min-height:30px;font-size:14px;padding:0 10px;}")
         self.browser = QWebEngineView(self)
@@ -158,7 +158,9 @@ class AddressSearchDialog(QDialog):
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(6)
         heading = QHBoxLayout()
-        heading.addWidget(QLabel("주소찾기"), 1)
+        title = QLabel("주소찾기")
+        title.setStyleSheet("font-size:20px;font-weight:700;")
+        heading.addWidget(title, 1)
         close = QPushButton("닫기")
         close.clicked.connect(self.reject)
         heading.addWidget(close)

@@ -777,9 +777,10 @@ def preview_temporary_quote(parent, image, *, pdf_path=None, filename="공식견
             painter.drawImage(x, y, printed)
         painter.end()
 
-    row.addWidget(button("저장하기", save_pdf, True))
+    row.setSpacing(10)
+    row.insertWidget(0, set_button_tier(button("닫기", dialog.accept), "quiet"))
     row.addWidget(button("프린터 출력", print_only))
-    row.addWidget(button("닫기", dialog.accept))
+    row.addWidget(set_button_tier(button("PDF 저장", save_pdf, True), "main"))
     layout.addLayout(row)
     dialog.exec()
 
@@ -789,12 +790,17 @@ def print_document(parent, html, filename):
     dialog.setWindowTitle("문서 미리보기")
     dialog.resize(990, 840)
     layout = QVBoxLayout(dialog)
+    layout.setContentsMargins(20, 16, 20, 16)
+    layout.setSpacing(12)
+    layout.addWidget(work_window_header("문서 미리보기", "quotes", filename))
     view = QTextBrowser()
     # Document preview is paper, regardless of workspace colour.
     view.setStyleSheet('QTextBrowser{background:#FFFFFF;color:#222222;}')
     view.setHtml(html)
     layout.addWidget(view)
     row = QHBoxLayout()
+    row.setSpacing(10)
+    row.addWidget(set_button_tier(button("닫기", dialog.accept), "quiet"))
     row.addWidget(label("A4 문서 · 출력할 프린터 또는 PDF를 선택하세요.", "muted"))
     row.addStretch()
     def output(pdf):
@@ -816,8 +822,7 @@ def print_document(parent, html, filename):
         if pdf and (not Path(path).is_file() or Path(path).stat().st_size == 0):
             QMessageBox.warning(dialog, "저장 확인", "PDF를 저장하지 못했습니다. 폴더 권한과 파일 상태를 확인해주세요.")
     row.addWidget(button("PDF 저장", lambda: output(True)))
-    row.addWidget(button("프린터 출력", lambda: output(False), True))
-    row.addWidget(button("닫기", dialog.accept))
+    row.addWidget(set_button_tier(button("프린터 출력", lambda: output(False), True), "main"))
     layout.addLayout(row)
     dialog.exec()
 
@@ -2218,10 +2223,9 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
             self.recalculate()
 
     def show_request_note(self):
-        dialog = QDialog(self)
-        dialog.setWindowTitle("고객이 접수한 요청사항 원문")
-        dialog.resize(560, 300)
-        layout = QVBoxLayout(dialog)
+        dialog = notice.CardDialog(self, "고객이 접수한 요청사항 원문", 620)
+        layout = dialog.body
+        layout.addWidget(dialog.text("고객이 접수한 요청사항 원문", "noticeTitle"))
         text = QPlainTextEdit(self.draft.get("requestNote", ""))
         text.setReadOnly(True)
         layout.addWidget(text)
@@ -2373,16 +2377,19 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
     def edit_issuer(self):
         if self.workbench:
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle("견적 발행자")
-        form = QFormLayout(dialog)
+        dialog = notice.CardDialog(self, "견적 발행자", 620)
+        dialog.body.addWidget(dialog.text("견적 발행자", "noticeTitle"))
+        cells = []
         fields = {}
         titles = ("상호", "사업자등록번호", "대표자", "주소", "연락처", "업태", "종목")
         for (key, value), title in zip(self.draft["issuer"].items(), titles):
             field = QLineEdit(value)
             fields[key] = field
-            form.addRow(title, field)
-        form.addRow(button("적용", dialog.accept, True))
+            cells.append((title, field, 2 if title == "주소" else 1))
+        dialog.form(cells)
+        apply_button = button("적용", dialog.accept)
+        apply_button.setProperty("tone", "main")
+        dialog.body.addWidget(apply_button)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.draft["issuer"] = {key: field.text().strip() for key, field in fields.items()}
 
@@ -6821,6 +6828,9 @@ class SellerWindow(MainWindow):
             dialog.setWindowTitle("송장번호 가져오기 확인")
             dialog.resize(760, 480)
             layout = QVBoxLayout(dialog)
+            layout.setContentsMargins(20, 16, 20, 16)
+            layout.setSpacing(12)
+            layout.addWidget(work_window_header("송장번호 가져오기", "shipping", f"{len(assignments):,}건 확인"))
             layout.addWidget(label(f"검증한 {len(assignments)}건을 등록합니다. 기존 번호가 다른 주문은 개별 수정이 필요합니다.", "muted", True))
             preview = table(["주문번호", "로젠 송장번호"])
             fill_table(preview, assignments.items())
@@ -6828,8 +6838,9 @@ class SellerWindow(MainWindow):
             center_table_columns(preview)
             layout.addWidget(preview)
             actions = QHBoxLayout()
-            actions.addWidget(button("취소", dialog.reject))
-            actions.addWidget(button("확인한 번호 등록", dialog.accept, True))
+            actions.addWidget(set_button_tier(button("취소", dialog.reject), "quiet"))
+            actions.addStretch()
+            actions.addWidget(set_button_tier(button("확인한 번호 등록", dialog.accept, True), "main"))
             layout.addLayout(actions)
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self.run_job("송장번호를 순서대로 등록 중…", lambda: self.manager.import_tracking(assignments), self.tracking_saved)

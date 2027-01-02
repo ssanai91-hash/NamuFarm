@@ -6,7 +6,8 @@ QMessageBox.question/information/warning/critical 호출부와 반환값은 그�
 - 잘 끝났다는 알림만 오른쪽 아래에 잠깐 띄우고, 실패·대기·확인 필요 문구는 반드시 창으로 보여 준다.
 """
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QApplication, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox, QVBoxLayout
 
 Yes, No, Ok = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No, QMessageBox.StandardButton.Ok
 
@@ -53,6 +54,7 @@ class CardDialog(QDialog):
         self.scale = 1.12 if large_font() else 1.0
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSizeConstraint(QVBoxLayout.SizeConstraint.SetFixedSize)  # 안내 문구가 늘면 창도 함께 늘어난다.
         self.card = QFrame()
         self.card.setObjectName("noticeCard")
         self.card.setFixedWidth(round(width * self.scale))
@@ -69,13 +71,18 @@ class CardDialog(QDialog):
             QLabel#noticeTitle{{font-size:{size(21)}px;font-weight:700;}}
             QLabel#noticeLead{{font-size:{size(17)}px;font-weight:700;}}
             QLabel#noticeText{{color:#CBD3D9;}}
-            QLineEdit,QPlainTextEdit,QComboBox,QSpinBox{{background:#15181B;color:#F2F4F3;border:1px solid #66747F;border-radius:10px;padding:0 12px;min-height:{size(44)}px;font-size:{size(17)}px;}}
+            QLabel#noticeCaption{{color:#B4BEC6;font-size:{size(15)}px;}}
+            QCheckBox{{font-size:{size(17)}px;color:#F2F4F3;spacing:10px;}}
+            QLineEdit,QPlainTextEdit,QComboBox,QSpinBox,QDateEdit{{background:#15181B;color:#F2F4F3;border:1px solid #66747F;border-radius:10px;padding:0 12px;min-height:{size(44)}px;font-size:{size(17)}px;}}
             QPlainTextEdit{{padding:8px 10px;}}
             QLineEdit:focus,QPlainTextEdit:focus,QComboBox:focus,QSpinBox:focus{{border:2px solid #80D5A1;}}
             QPushButton{{min-height:{size(48)}px;padding:0 20px;border-radius:12px;font-size:{size(17)}px;font-weight:700;color:#FFFFFF;
                 border:1px solid #66737F;background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #3E464F,stop:1 #2A2F35);}}
             QPushButton:hover{{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #4A5560,stop:1 #323941);}}
             QPushButton:focus{{border:2px solid #F2F4F3;}}
+            QPushButton:checked{{color:#FFFFFF;border:2px solid #80D5A1;background:#2F6B4C;}}
+            QCheckBox::indicator{{width:{size(24)}px;height:{size(24)}px;border:2px solid #66747F;border-radius:7px;background:#15181B;}}
+            QCheckBox::indicator:checked{{border-color:#80D5A1;background:qradialgradient(cx:0.5,cy:0.5,radius:0.5,fx:0.5,fy:0.5,stop:0 #80D5A1,stop:0.55 #80D5A1,stop:0.6 #24392D,stop:1 #24392D);}}
             QPushButton[tone="main"]{{border-color:#4FB583;background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #369664,stop:1 #246A47);}}
             QPushButton[tone="main"]:hover{{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #41A873,stop:1 #2C7B54);}}
             QPushButton[tone="danger"]{{border-color:#D98079;background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #A84B47,stop:1 #7D3330);}}
@@ -97,6 +104,28 @@ class CardDialog(QDialog):
         row.addWidget(badge)
         row.addWidget(self.text(title, "noticeTitle"), 1)
         self.body.addLayout(row)
+
+    def form(self, cells, columns=2):
+        """설명을 위에 둔 입력칸 묶음. cells: [(설명, 입력칸, 차지할 칸 수)]."""
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(12)
+        row = column = 0
+        for caption, widget, span in cells:
+            if column + span > columns:
+                row, column = row + 1, 0
+            if isinstance(widget, QSpinBox):
+                widget.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)  # 숫자를 직접 입력하는 칸
+            box = QVBoxLayout()
+            box.setSpacing(5)
+            box.addWidget(self.text(caption, "noticeCaption"))
+            box.addWidget(widget)
+            grid.addLayout(box, row, column, 1, span)
+            column += span
+        for index in range(columns):
+            grid.setColumnStretch(index, 1)
+        self.body.addLayout(grid)
+        return grid
 
     @staticmethod
     def text(value, name="noticeText"):
@@ -177,6 +206,22 @@ class NoticeDialog(CardDialog):
 
     def defaultButton(self):
         return self._default
+
+
+def name_buttons(box, go="", tone="main"):
+    """QDialogButtonBox의 영어 버튼을 한국어로 바꾸고, 할 일 버튼을 오른쪽 끝에 크게 둔다."""
+    box.setStyleSheet("QDialogButtonBox{button-layout:1;}")
+    kind = type(box).StandardButton
+    for standard, label, style in ((kind.Save, go or "저장", tone), (kind.Ok, go or "확인", tone),
+                                   (kind.Cancel, "취소", ""), (kind.Close, "닫기", "")):
+        button = box.button(standard)
+        if button is not None:
+            button.setText(label)
+            button.setIcon(QIcon())
+            button.setProperty("tone", style)
+            button.setProperty("role", "primary" if style else None)  # 카드 창이 아닌 곳에서도 구분되게
+            button.setMinimumWidth(120)
+    return box
 
 
 def choose(parent, title, text, choices, *, kind="warn", default=None, escape=None, detail=""):

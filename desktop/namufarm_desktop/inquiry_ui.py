@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt, QUrl, QTimer
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QLineEdit, QComboBox, QFrame, QPlainTextEdit, QMessageBox, QHeaderView)
+    QLineEdit, QComboBox, QPlainTextEdit, QMessageBox, QHeaderView)
 
 from . import notice
 from .app import table, fill_table, Task

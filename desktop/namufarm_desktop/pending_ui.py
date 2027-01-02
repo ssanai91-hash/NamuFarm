@@ -46,7 +46,7 @@ class PendingDialog(QDialog):
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 20, 20, 20)
         root.setSpacing(12)
-        root.addWidget(work_window_header("대기 내역 · 복구 기록", "system", "문자·메일은 이 화면에서 다시 보내지 않습니다."))
+        root.addWidget(work_window_header("대기 내역 · 복구 기록", "system", "확인하지 못한 저장·발송 기록"))
         self.notice = QLabel("대기가 있어도 새 견적은 서버에서 계속 받습니다. 이 화면은 문자·메일을 재발송하지 않습니다.")
         self.notice.setWordWrap(True)
         root.addWidget(self.notice)
@@ -56,6 +56,8 @@ class PendingDialog(QDialog):
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.table.verticalHeader().hide()
+        self.table.verticalHeader().setDefaultSectionSize(44)
         self.table.itemSelectionChanged.connect(self.selected)
         root.addWidget(self.table, 1)
         self.details = QPlainTextEdit()
@@ -81,8 +83,9 @@ class PendingDialog(QDialog):
         row.setSpacing(12)
         row.addWidget(self.close_button)
         row.addStretch(1)
-        for button in (self.refresh_button, self.history_button, self.check_button, self.release_button, self.retry_button):
+        for button in (self.refresh_button, self.history_button, self.release_button, self.retry_button, self.check_button):
             row.addWidget(button)
+        set_button_tier(self.check_button, "main")
         root.addLayout(row)
         self.refresh()
 
