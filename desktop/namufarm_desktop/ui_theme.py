@@ -197,6 +197,9 @@ QMainWindow,#workspace,QDialog{background:@page-bg@;}
 #sidebar QPushButton:hover{background:@nav-selected@;}
 #sidebar QPushButton[keyboardFocus="true"]{border:2px solid @accent@;}
 #sidebar #navRow{background:transparent;}
+#sidebar QFrame#brandPanel{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #2C5A42,stop:1 #1C2E25);border:1px solid #5B9A76;border-radius:14px;}
+#sidebar QFrame#brandPanel QLabel{background:transparent;border:0;}
+#sidebar QFrame#brandPanel QLabel#navFoot{color:#C9E6D4;}
 #sidebar QLabel#navBadge{font-size:@section@px;font-weight:700;background:@border@;color:@text@;border-radius:10px;padding:0 6px;}
 #sidebar QLabel#navBadge[kind="new"]{background:@accent@;color:@sidebar@;}
 #sidebar QLabel#navBadge[kind="completed"]{background:#5E5A2B;color:#FFFFFF;}

@@ -329,13 +329,12 @@ class CompletedListAdapter(ListAdapter):
 
     def buttons(self):
         p = self.page
-        return {"open": p.open_button, "primary": p.open_button, "document": p.quote_button, "edit": p.report_button}
+        return {"open": p.open_button, "primary": p.open_button, "document": p.quote_button}
 
     def actions(self):
         p = self.page
         return {"primary": {"text": "주문 상세 보기  →", "enabled": p.open_button.isEnabled()},
-                "document": {"text": "공식견적서", "enabled": p.quote_button.isEnabled()},
-                "edit": {"text": "매출 보기", "enabled": p.report_button.isEnabled()}}
+                "document": {"text": "공식견적서", "enabled": p.quote_button.isEnabled()}}
 
     def filter(self, key):
         self.page.period.set_key(key)
@@ -377,19 +376,17 @@ class CompletedListAdapter(ListAdapter):
         cell = lambda column: self.table.item(index, column).text()
         address = " ".join(filter(None, (order.get("roadAddress"), order.get("detailAddress"))))
         prepaid = bool(meta.get("isPrepaid"))
-        items = meta.get("items", [])
-        return {**person(order.get("customerName"), order.get("customerPhone")), "status": "판매완료", "tone": DONE_TONE,
+        items, receiver = meta.get("items", []), (order.get("receiverName") or "").strip()
+        return {**person(order.get("customerName"), order.get("customerPhone")), "status": "판매완료", "tone": DONE_TONE, "slim": True,
                 "ref": cell(0) + "  ·  판매완료 " + cell(1),
-                "steps": [{"title": title, "state": "done"} for title in STAGES],
                 "kinds": f"{len(items):,}종 · {int(meta['totalQty']):,}주",
                 "items": [{**shown, "spec": spec} for shown, spec in zip(item_rows(items), sale_specifications(row))],
                 "infoTitle": "매출 · 배송",
                 "info": [["매출금액", cell(6), True],
-                         ["묘목 금액", won(meta["totalPrice"] - (meta.get("shippingFee", 0) if prepaid else 0)), False],
-                         ["택배비", SELLER_FREIGHT if seller_pays_freight(meta) else f"선불 {won(meta.get('shippingFee', 0))}" if prepaid else "후불", False],
-                         ["입금확인", date_text(time_value(meta.get("paidAt"), meta.get("purchasedAt"))), False],
-                         ["수령인", order.get("receiverName") or "—", False], ["배송지", address or "—", False],
-                         ["송장번호", cell(5), False]], "note": ""}
+                         ["택배비", SELLER_FREIGHT if seller_pays_freight(meta) else f"선불 {won(meta.get('shippingFee', 0))} 포함" if prepaid else "후불", False],
+                         ["입금확인", date_text(time_value(meta.get("paidAt"), meta.get("purchasedAt"))), False, True],
+                         *([["수령인", receiver, False]] if receiver and receiver != (order.get("customerName") or "").strip() else []),
+                         ["배송지", address or "—", False], ["송장번호", cell(5), False]], "note": ""}
 
 
 class InquiryListAdapter(ListAdapter):

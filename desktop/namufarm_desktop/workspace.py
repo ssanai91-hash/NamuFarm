@@ -4213,6 +4213,7 @@ class SellerWindow(MainWindow):
         side.setContentsMargins(16, 24, 16, 24)
         side.setSpacing(10)
         self.brand_panel = QFrame()
+        self.brand_panel.setObjectName("brandPanel")
         brand_layout = QHBoxLayout(self.brand_panel)
         brand_layout.setContentsMargins(8, 8, 8, 8)
         leaf = QLabel()
@@ -4524,6 +4525,24 @@ class SellerWindow(MainWindow):
         if not hasattr(self, "ui_settings"):
             return
         self.update_responsive_layout()
+        self.fit_sidebar()
+
+    def fit_sidebar(self):
+        """창이 낮으면 메뉴 높이와 간격을 조금씩 줄여 왼쪽 메뉴에 세로 스크롤이 생기지 않게 한다."""
+        if not hasattr(self, "_nav_height") or not hasattr(self, "sidebar_scroll"):
+            return
+        layout, menus = self.sidebar.layout(), [self.home_nav, *self.nav]
+        room, spacing = self.sidebar_scroll.viewport().height(), 6 if self._responsive_state[0] else 8
+        for height in range(self._nav_height, 37, -2):
+            gap = max(2, spacing - (self._nav_height - height) // 2)
+            layout.setSpacing(gap)
+            for nav in menus:
+                nav.setFixedHeight(height)
+            for badge in self.nav_badges.values():
+                badge.setFixedHeight(min(38, height - 4))
+            layout.invalidate()
+            if self.sidebar.minimumSizeHint().height() <= room:
+                break
 
     def apply_design_scale(self, large):
         app = QApplication.instance()
@@ -4531,6 +4550,7 @@ class SellerWindow(MainWindow):
         self.ui_settings.setValue("ui/largeFont", bool(large))
         self._responsive_state = None
         self.update_responsive_layout()
+        self.fit_sidebar()
         if self.workspace_ready:
             self.refresh_storage_status()
             self.refresh_request_detail()
@@ -4557,8 +4577,7 @@ class SellerWindow(MainWindow):
         self.sidebar.layout().setContentsMargins(12, 16, 12, 16)
         self.brand_panel.layout().setContentsMargins(8, 10, 8, 10)
         nav_height = (52 if large else 48) if compact else (56 if large else 52)
-        for nav in self.nav:
-            nav.setMinimumHeight(nav_height)
+        self._nav_height = nav_height
         self.page_content_layout.setContentsMargins(16, 0, 16, 0)
         self.page_content_layout.setSpacing(10)
         self.page_header_layout.setSpacing(10)

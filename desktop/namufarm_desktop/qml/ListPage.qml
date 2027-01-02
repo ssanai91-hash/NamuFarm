@@ -36,6 +36,8 @@ Rectangle {
     readonly property int detailWidth: Math.round(Math.max(340 * k, Math.min(450 * k, width * 0.29)))
     readonly property int leftWidth: width - detailWidth - 30   // 상세는 오른쪽에서 화면 높이를 모두 쓴다.
     readonly property bool chosenAny: !!detail.name
+    readonly property bool slim: !!detail.slim   // 상세가 한 화면에 들어오도록 줄인 배치(판매완료)
+    readonly property bool tiny: slim && height < 690 * k
     readonly property int listWidth: listCard.width - 36
     readonly property bool tight: listWidth < 760 * k
     readonly property int nameCol: Math.round(Math.max((tight ? 200 : 260) * k, listWidth * 0.29))
@@ -59,7 +61,7 @@ Rectangle {
         if (slots.count > rows.length) slots.remove(rows.length, slots.count - rows.length);
         while (slots.count < rows.length) slots.append({slot: 0});
     }
-    onSelectedIdChanged: detailFlick.contentY = 0
+    onSelectedIdChanged: { detailFlick.contentY = 0; slimFlick.contentY = 0 }
 
     // ==================== 단계 카드 ====================
     Row {
@@ -302,9 +304,10 @@ Rectangle {
                 boundsBehavior: Flickable.StopAtBounds
                 Column {
                     id: body
-                    width: detailFlick.contentHeight > detailFlick.height + 1 ? detailFlick.width - 8 : detailFlick.width
+                    width: !root.slim && detailFlick.contentHeight > detailFlick.height + 1 ? detailFlick.width - 8 : detailFlick.width
                     spacing: 10
                     Rectangle {
+                        id: heroCard
                         width: parent.width; height: hero.height + 26
                         radius: 16
                         gradient: Gradient {
@@ -318,20 +321,20 @@ Rectangle {
                             spacing: 9
                             Item {
                                 width: parent.width; height: Math.max(heroFace.height, heroText.height)
-                                Avatar { id: heroFace; side: 50 * root.k; letter: root.detail.initial || ""; tone: root.detail.face || root.accent }
+                                Avatar { id: heroFace; side: (root.slim ? 42 : 50) * root.k; letter: root.detail.initial || ""; tone: root.detail.face || root.accent }
                                 Column {
                                     id: heroText
                                     anchors.left: heroFace.right; anchors.leftMargin: 13
                                     anchors.right: parent.right; anchors.verticalCenter: heroFace.verticalCenter
                                     spacing: 5
                                     T { width: parent.width; text: root.detail.name || ""; size: 22; font.bold: true; color: "#FFFFFF"; wrapMode: Text.Wrap; maximumLineCount: 2 }
-                                    Tag { text: root.detail.status || ""; fore: pane.tone; back: root.tint(pane.tone, 0.2) }
+                                    Tag { visible: !root.slim; text: root.detail.status || ""; fore: pane.tone; back: root.tint(pane.tone, 0.2) }
                                 }
                             }
                             T { visible: text !== ""; width: parent.width; text: root.detail.ref || ""; size: 14; color: "#CBD3D9"; wrapMode: Text.Wrap }
                             Item {
                                 visible: !root.detail.noPhone
-                                width: parent.width; height: 42 * root.k
+                                width: parent.width; height: (root.tiny ? 36 : 42) * root.k
                                 Pick { anchors.left: parent.left; anchors.right: copy.left; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: root.detail.phone || "연락처 없음"; font.pixelSize: (root.detailWidth < 380 * root.k ? 19 : 22) * root.k; font.bold: true; color: "#FFFFFF" }
                                 Btn {
                                     id: copy
@@ -377,7 +380,47 @@ Rectangle {
                         T { id: warnText; x: 13; y: 9; width: parent.width - 26; text: root.detail.warn || ""; size: 15; font.bold: true; color: "#F5D08A"; wrapMode: Text.WordWrap }
                     }
                     Section {
-                        visible: (root.detail.items || []).length > 0
+                        // 묘목이 많으면 상세 전체가 아니라 이 목록 안에서만 스크롤한다.
+                        id: slimItems
+                        visible: root.slim && (root.detail.items || []).length > 0
+                        title: "주문 묘목"; side: root.detail.kinds || ""; tone: "#9DDFB4"
+                        readonly property real room: detailFlick.height - heroCard.height - infoSection.height - 2 * body.spacing - 58 * root.k
+                        Item {
+                            width: parent.width
+                            height: Math.min(slimColumn.height, Math.max((root.tiny ? 31 : 58) * root.k, slimItems.room))
+                            Flickable {
+                                id: slimFlick
+                                anchors.fill: parent
+                                contentHeight: slimColumn.height
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                interactive: contentHeight > height + 1
+                                Column {
+                                    id: slimColumn
+                                    width: slimFlick.width - (slimColumn.height > slimItems.room + 1 ? 12 : 0)
+                                    spacing: 3
+                                    Repeater {
+                                        model: root.slim ? root.detail.items || [] : []
+                                        Item {
+                                            required property var modelData
+                                            width: slimColumn.width; height: slimName.height + 5
+                                            Flow {
+                                                id: slimName
+                                                anchors.left: parent.left; anchors.right: slimQty.left; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 8
+                                                T { width: Math.min(implicitWidth, slimName.width); text: modelData.name; size: 17; font.bold: true; color: root.ink }
+                                                T { visible: text !== ""; width: Math.min(implicitWidth, slimName.width); height: 23 * root.k; verticalAlignment: Text.AlignVCenter; text: modelData.spec; size: 14; color: root.soft }
+                                            }
+                                            T { id: slimQty; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: modelData.quantity; size: 17; font.bold: true; color: "#FFFFFF" }
+                                        }
+                                    }
+                                }
+                            }
+                            Grip { flick: slimFlick; anchors.right: parent.right; anchors.rightMargin: -8; anchors.top: parent.top; anchors.bottom: parent.bottom }
+                        }
+                    }
+                    Section {
+                        visible: !root.slim && (root.detail.items || []).length > 0
                         title: root.detail.itemsTitle || "주문 묘목"; side: root.detail.kinds || ""; tone: "#9DDFB4"
                         Repeater {
                             model: root.detail.items || []
@@ -395,10 +438,11 @@ Rectangle {
                         }
                     }
                     Section {
+                        id: infoSection
                         visible: (root.detail.info || []).length > 0
                         title: root.detail.infoTitle || ""; tone: root.accent
                         Repeater {
-                            model: root.detail.info || []
+                            model: (root.detail.info || []).filter(row => !(root.tiny && row[3]))   // 좁으면 덜 중요한 줄은 뺀다.
                             Item {
                                 required property var modelData
                                 width: parent.width; height: Math.max(25 * root.k, infoValue.height + 2)
@@ -439,12 +483,16 @@ Rectangle {
                     readonly property int count: (root.actions.edit ? 1 : 0) + (root.actions.document ? 1 : 0) + (removing ? 1 : 0)
                     readonly property real cell: (width - 8 * (count - 1)) / Math.max(1, count)
                     width: parent.width; spacing: 8
-                    visible: count > 0
+                    visible: count > 0 && !root.slim
                     ActBtn { name: "edit"; visible: !!root.actions.edit; width: extras.cell; height: 46 * root.k; size: 15 }
                     ActBtn { name: "document"; visible: !!root.actions.document; width: extras.cell; height: 46 * root.k; size: 15 }
                     ActBtn { name: "remove"; visible: extras.removing; width: extras.cell; height: 46 * root.k; size: 15; tone: "red" }
                 }
-                ActBtn { name: "primary"; width: parent.width; height: 60 * root.k; tone: "green"; size: 20 }
+                Row {
+                    width: parent.width; spacing: 8
+                    ActBtn { id: slimDocument; name: "document"; visible: root.slim && !!root.actions.document; width: parent.width * 0.36; height: mainAction.height; size: 15 }
+                    ActBtn { id: mainAction; name: "primary"; width: parent.width - (slimDocument.visible ? slimDocument.width + 8 : 0); height: (root.tiny ? 46 : root.slim ? 54 : 60) * root.k; tone: "green"; size: root.slim ? 18 : 20 }
+                }
             }
         }
     }
