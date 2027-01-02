@@ -831,7 +831,8 @@ class MainWindow(QMainWindow):
         self.report_summary.setObjectName("muted")
         self.report_summary.setWordWrap(True)
         layout.addWidget(self.report_summary)
-        summary = QFrame()
+        self.report_page_layout = layout
+        self.report_summary_card = summary = QFrame()
         summary.setObjectName("card")
         summary_layout = QHBoxLayout(summary)
         summary_layout.setContentsMargins(16, 12, 16, 12)
@@ -868,6 +869,11 @@ class MainWindow(QMainWindow):
     def report_period_changed(self):
         self.refresh_payment_summary()
 
+    @staticmethod
+    def report_period_title(period, unit):
+        return (f"{period:%Y.%m.%d} ~ {period + timedelta(days=6):%Y.%m.%d}" if unit == "week" else
+                f"{period:%Y.%m}" if unit == "month" else f"{period:%Y.%m.%d}")
+
     def refresh_payment_summary(self):
         if not hasattr(self, "report_total"):
             return
@@ -902,8 +908,7 @@ class MainWindow(QMainWindow):
         rows = []
         export_rows = []
         for period, (orders, amount) in sorted(buckets.items(), reverse=True):
-            title = (f"{period:%Y.%m.%d} ~ {period + timedelta(days=6):%Y.%m.%d}" if unit == "week" else
-                     f"{period:%Y.%m}" if unit == "month" else f"{period:%Y.%m.%d}")
+            title = self.report_period_title(period, unit)
             rows.append((title, f"{orders:,}건", money(amount)))
             export_rows.append((title, orders, amount))
         fill_table(self.report_table, rows)
@@ -915,11 +920,14 @@ class MainWindow(QMainWindow):
         self.report_export_data = {"period": self.report_period.description(), "unit": self.unit.currentText(),
                                    "query": self.report_search.text().strip(), "rows": export_rows,
                                    "count": count, "amount": total}
+        self.report_buckets, self.report_delivered = buckets, delivered_count
         self.report_summary.setText(
             f"{self.report_period.description()} · 입금확인일 기준(이전 자료는 주문일) · 취소 제외\n"
             "주문 총금액 합계 · 선불 택배비 포함 / 후불 제외 · 주별은 월요일~일요일")
         if hasattr(self, "set_page_count") and getattr(self, "workspace_ready", False):
             self.set_page_count(self.PAGE_REPORTS, count)
+        if hasattr(self, "sync_modern_lists"):
+            self.sync_modern_lists()  # V2 새 화면 표시 갱신
 
     def fetch_report(self):
         # Display the local DB immediately; this action never writes to the server.

@@ -5532,13 +5532,16 @@ class SellerWindow(MainWindow):
                          "farms": ModernList(NurseryListAdapter(self, self.farms_page), self),
                          "species": ModernList(NurseryListAdapter(self, self.species_page), self)}
                 from .modern_shipping import ModernShipping
+                from .modern_report import ModernReport
                 from .modern_stock import ModernStock
                 views["shipping"], views["stock"] = ModernShipping(self), ModernStock(self)
+                views["report"] = ModernReport(self)
                 for kind, page_layout, anchor in (("shipping", self.shipping_page_layout, self.shipping_table),
                                                   ("inquiry", self.inquiries_page.layout(), self.inquiries_page.table),
                                                   ("farms", self.farms_page.layout(), self.farms_page.table),
                                                   ("species", self.species_page.species_layout, self.species_page.table),
                                                   ("stock", self.species_page.stock_layout, self.species_page.stock_classic),
+                                                  ("report", self.report_page_layout, self.report_table),
                                                   ("draft", self.draft_page_layout, self.draft_table),
                                                   ("sale", self.sale_page_layout, self.sale_splitter)):
                     views[kind].view.sceneGraphError.connect(self.modern_graphics_failed)
