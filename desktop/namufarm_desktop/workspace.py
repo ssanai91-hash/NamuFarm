@@ -2217,14 +2217,14 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
     def choose_quote_species(self, cell):
         self.items.setCurrentItem(cell)
         names = {self.items.item(row, 0).text().strip() for row in range(self.items.rowCount())}
-        notice = "PC에 동기화된 묘목 목록입니다. 묘목명을 직접 입력할 수도 있습니다."
+        notice = "목록에 없는 묘목은 작업대에서 직접 입력할 수 있습니다."
         if self.manager is not None and hasattr(self.manager, "vault"):
             try:
                 rows = NurseryStore(self.manager).read().get("species", [])
                 names.update(row.get("speciesName", "") for row in rows
                              if not row.get("_deleted") and row.get("isActive", 1) == 1)
             except UserError as error:
-                notice = str(error)
+                notice = "기본 묘목 목록만 보여드립니다. " + str(error)
         picker = QuoteSpeciesPicker(names, cell.text(), self, notice=notice)
         if picker.exec() == QDialog.DialogCode.Accepted and self.items.row(cell) >= 0:
             editor = self.items.cellWidget(self.items.row(cell), 0)
