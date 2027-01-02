@@ -27,7 +27,7 @@ Item {
     }
     Timer {
         id: autoHide
-        interval: 2600
+        interval: Math.min(7000, 2600 + root.message.length * 45)
         running: root.phase === "success"
         onTriggered: root.dismiss()
     }
@@ -131,6 +131,7 @@ Item {
                     }
                 }
                 Text {
+                    visible: root.phase === "working" || root.finishedSeconds > 0
                     text: root.phase === "working" ? root.elapsed + "초" : root.finishedSeconds.toFixed(1) + "초"
                     color: "#8E9AA3"
                     font.family: root.fontFamily

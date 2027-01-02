@@ -362,12 +362,14 @@ class InquiryDialog(QDialog):
         row = self.service.row(self.identifier)
         recipient = row['inquiry']['customerPhone' if channel=='sms' else 'customerEmail']
         label = '문자' if channel=='sms' else '메일'
-        if QMessageBox.question(self, label + ' 답변 보내기', f"{recipient}\n작성한 답변을 {label}로 보낼까요?") != QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, label + ' 답변 보내기', f"{recipient}\n작성한 답변을 {label}로 보낼까요?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
         self.work(label + ' 발송 중…', lambda: self.service.send(self.identifier, channel))
 
     def save_latest(self):
-        if QMessageBox.question(self, '최신 기준으로 저장', '서버에 저장된 답변과 이력을 확인했나요?\n현재 내 초안을 최신 문의 기준으로 저장합니다.') == QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, '최신 기준으로 저장', '서버에 저장된 답변과 이력을 확인했나요?\n현재 내 초안을 최신 문의 기준으로 저장합니다.',
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             self.work('최신 기준으로 초안 저장 중…', lambda: self.service.save_reply(self.identifier, rebase=True))
 
     def change_status(self):

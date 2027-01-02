@@ -30,7 +30,8 @@ Rectangle {
     readonly property int listWidth: listCard.width - 36
     readonly property bool tight: listWidth < 760 * k
     readonly property int phoneCol: Math.round((tight ? 138 : 176) * k)
-    readonly property int timeCol: Math.round((tight ? 96 : 200) * k)
+    readonly property int trashCol: Math.round(54 * k)
+    readonly property int timeCol: Math.round((tight ? 96 : 200) * k) + trashCol
     readonly property int nameCol: Math.round(Math.max((tight ? 190 : 250) * k, listWidth * 0.29))
 
     function rowIndex(id) {
@@ -95,7 +96,7 @@ Rectangle {
                 }
                 Label_ {
                     anchors.right: parent.right
-                    anchors.rightMargin: 18
+                    anchors.rightMargin: 16 + root.trashCol
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
                     text: "접수"
@@ -198,7 +199,7 @@ Rectangle {
                     // 접수 시각 · 표시
                     Column {
                         anchors.right: parent.right
-                        anchors.rightMargin: 18
+                        anchors.rightMargin: 16 + root.trashCol
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 7
                         Label_ { anchors.right: parent.right; text: row.modelData.time; size: 16; font.bold: true; color: "#DCE2E7" }
@@ -216,6 +217,12 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: { list.forceActiveFocus(); namufarm.select(row.modelData.id) }
                         onDoubleClicked: namufarm.open(row.modelData.id)
+                    }
+                    TrashBtn {
+                        anchors.right: parent.right; anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        enabled: root.deleteEnabled
+                        onClicked: namufarm.remove(row.modelData.id)
                     }
                 }
             }
@@ -440,32 +447,6 @@ Rectangle {
                     size: 21
                     onClicked: namufarm.open(root.selectedId)
                 }
-                Item {
-                    width: parent.width
-                    height: 36 * root.k
-                    Label_ {
-                        anchors.left: parent.left; anchors.leftMargin: 4; anchors.right: remove.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.busy ? "작업이 끝나면 버튼이 켜집니다" : "두 번 클릭 · Enter로도 열려요"
-                        size: 14; color: root.soft
-                    }
-                    Rectangle {
-                        id: remove
-                        anchors.right: parent.right
-                        width: removeText.implicitWidth + 24; height: parent.height; radius: 9
-                        opacity: root.deleteEnabled ? 1 : 0.45
-                        color: removeArea.containsMouse && root.deleteEnabled ? "#3A2426" : "transparent"
-                        Label_ { id: removeText; anchors.centerIn: parent; text: "요청 삭제"; size: 15; font.bold: true; color: "#F4A6A0" }
-                        MouseArea {
-                            id: removeArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            enabled: root.deleteEnabled
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: namufarm.remove(root.selectedId)
-                        }
-                    }
-                }
             }
         }
     }
@@ -562,6 +543,34 @@ Rectangle {
             Label_ { anchors.centerIn: parent; text: push.text; size: push.size; font.bold: true; color: "#FFFFFF" }
         }
         MouseArea { id: pushArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: push.clicked() }
+    }
+
+    // 줄 오른쪽 끝의 휴지통. 누르면 그 줄을 고른 뒤 기존 삭제 확인창을 연다.
+    component TrashBtn: Rectangle {
+        id: trash
+        signal clicked()
+        readonly property bool hot: trashArea.containsMouse && enabled
+        width: 42 * root.k; height: width; radius: 11
+        opacity: enabled ? 1 : 0.35
+        color: trashArea.pressed ? "#6B3532" : hot ? "#4E2C2D" : "#262B30"
+        border.color: hot ? "#D98079" : "#434C55"
+        Canvas {
+            id: trashArt
+            anchors.centerIn: parent
+            width: 22 * root.k; height: width
+            property color ink: trash.hot ? "#FFC9C4" : "#D9918B"
+            onInkChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onPaint: {
+                var c = getContext("2d"); c.reset(); c.scale(width / 24, width / 24);
+                c.strokeStyle = ink; c.lineWidth = 2; c.lineCap = "round"; c.lineJoin = "round";
+                c.beginPath(); c.moveTo(3, 6); c.lineTo(21, 6);
+                c.moveTo(9, 6); c.lineTo(9, 3); c.lineTo(15, 3); c.lineTo(15, 6);
+                c.moveTo(6, 6); c.lineTo(7, 21); c.lineTo(17, 21); c.lineTo(18, 6);
+                c.moveTo(10, 10); c.lineTo(10, 17); c.moveTo(14, 10); c.lineTo(14, 17); c.stroke();
+            }
+        }
+        MouseArea { id: trashArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: trash.clicked() }
     }
 
     // 잡아서 끌 수 있는 스크롤 막대

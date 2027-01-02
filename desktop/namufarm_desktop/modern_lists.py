@@ -100,6 +100,10 @@ class ListAdapter:
     def act(self, name):
         pass
 
+    def trash(self):
+        """줄마다 휴지통을 두는 목록이면 지금 누를 수 있는지, 아니면 None."""
+        return None
+
 
 class QuoteListAdapter(ListAdapter):
     """견적 작업대 목록"""
@@ -131,6 +135,9 @@ class QuoteListAdapter(ListAdapter):
         w = self.window
         return {"primary": {"text": w.draft_open.text() + "  →", "enabled": w.draft_open.isEnabled()},
                 "remove": {"text": "이 PC에서 삭제", "enabled": w.draft_delete.isEnabled()}}
+
+    def trash(self):
+        return bool(self.window.manager and not self.window.task and not getattr(self.window, "demo_mode", False))
 
     def filter(self, key):
         self.window.draft_state.setCurrentText(key)
@@ -228,7 +235,7 @@ class SaleListAdapter(ListAdapter):
         w = self.window
         return {"primary": {"text": w.sale_detail_primary.text(), "enabled": w.sale_detail_primary.isEnabled()},
                 "edit": {"text": "고객·배송 수정", "enabled": w.customer_open_button.isEnabled()},
-                "document": {"text": "공식견적서 보기", "enabled": w.sale_quote_button.isEnabled()},
+                "document": {"text": "공식견적서", "enabled": w.sale_quote_button.isEnabled()},
                 "remove": {"text": "구매 취소", "enabled": w.sale_cancel_button.isEnabled()}}
 
     def filter(self, key):
@@ -409,6 +416,9 @@ class NurseryListAdapter(ListAdapter):
         return {"primary": {"text": "농원 정보 수정" if self.farms else "묘목 정보 수정", "enabled": p.edit_button.isEnabled()},
                 "remove": {"text": p.delete_button.text(), "enabled": p.delete_button.isEnabled()}}
 
+    def trash(self):
+        return self.page.add_button.isEnabled() if self.farms else None  # 묘목은 삭제가 아니라 사용 중지
+
     def filter(self, key):
         kind, _, value = key.partition(":")
         if kind == "initial":
@@ -521,7 +531,7 @@ class ModernList(QWidget):
         detail = adapter.detail(index) if chosen else {}
         values = {**adapter.header(), "rows": adapter.rows(), "selectedId": keys[index] if chosen else "", "detail": detail,
                   "actions": adapter.actions(), "allPeriod": adapter.all_period(),
-                  "hasMore": adapter.has_more(),
+                  "hasMore": adapter.has_more(), "rowTrash": adapter.trash() is not None, "trashEnabled": bool(adapter.trash()),
                   "busy": busy, "large": large}
         self.bridge.phone = detail.get("phone", "")
         for name, value in values.items():

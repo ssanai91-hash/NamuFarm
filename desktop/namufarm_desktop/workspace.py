@@ -31,6 +31,7 @@ from .commerce import (ISSUER, new_draft, new_manual_draft, draft_amounts, valid
                        shipping_ready, TRACKING_PREFIX, sale_number, normalize_sms_recipient, item_specification, validate_working_draft)
 from .domain import SEOUL, profit, require
 from .errors import UserError
+from . import notice
 from .delivery_recovery import DeliveryRecoveryTools
 from .lan_delivery_ui import choose_phone_route
 from .lan_monitor import PhoneMonitor
@@ -162,25 +163,24 @@ def fit_quote_density(dialog):
     dialog.setStyleSheet(dialog.styleSheet())
 
 
-class ProcessingDialog(QDialog):
+class ProcessingDialog(notice.CardDialog):
     """Non-blocking task feedback; closing it must not imply cancellation."""
     def __init__(self, parent, title, text):
-        super().__init__(parent)
-        self.setWindowTitle(title)
+        super().__init__(parent, title, 480)
         self.setWindowModality(Qt.WindowModality.WindowModal)
-        self.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
-        self.setMinimumWidth(440)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(16)
-        self.status = label(text, wrap=True)
-        self.status.setMinimumHeight(64)
+        layout = self.body
+        layout.addWidget(self.text(title, "noticeTitle"))
+        self.status = self.text(text, "noticeLead")
+        self.status.setMinimumHeight(round(50 * self.scale))  # 진행 문구가 바뀌어도 창이 들썩이지 않게 한다.
         layout.addWidget(self.status)
         progress = QProgressBar()
         progress.setRange(0, 0)
         progress.setTextVisible(False)
+        progress.setFixedHeight(8)
+        progress.setStyleSheet("QProgressBar{border:0;border-radius:4px;background:#2A3037;min-height:8px;max-height:8px;}"
+                               "QProgressBar::chunk{background:#5FC493;border-radius:4px;}")
         layout.addWidget(progress)
-        self.elapsed = label("처리 중 · 잠시 기다려주세요.", wrap=True)
+        self.elapsed = self.text("처리 중 · 잠시 기다려주세요.\n결과 확인 전 다시 누르지 마세요.")
         layout.addWidget(self.elapsed)
         self.started = monotonic()
         self.timer = QTimer(self)
@@ -189,7 +189,7 @@ class ProcessingDialog(QDialog):
 
     def update_elapsed(self):
         seconds = int(monotonic() - self.started)
-        self.elapsed.setText(f"처리 중 · {seconds}초 경과\n서버 응답은 시간이 걸릴 수 있습니다. 결과 확인 전 다시 누르지 마세요.")
+        self.elapsed.setText(f"처리 중 · {seconds}초 경과\n결과 확인 전 다시 누르지 마세요.")
 
     def finish(self):
         self.timer.stop()
@@ -3922,15 +3922,9 @@ QDialog#quoteWorkbench[compactLayout="true"] QFrame#workbenchShipping QLabel#wor
 
     def reject(self):
         if self.raw_input_state() != self._initial_input:
-            prompt = QMessageBox(self)
-            prompt.setWindowTitle("수정 내용 확인")
-            prompt.setText("저장하지 않은 수정 내용이 있습니다. 저장하지 않고 닫을까요?")
-            keep = prompt.addButton("계속 작성", QMessageBox.ButtonRole.RejectRole)
-            discard = prompt.addButton("저장하지 않고 닫기", QMessageBox.ButtonRole.DestructiveRole)
-            prompt.setDefaultButton(keep)
-            prompt.setEscapeButton(keep)
-            prompt.exec()
-            if prompt.clickedButton() is not discard:
+            if notice.choose(self, "수정 내용 확인", "저장하지 않은 수정 내용이 있습니다.\n저장하지 않고 닫을까요?",
+                             (("계속 작성", "keep", ""), ("저장하지 않고 닫기", "discard", "danger")),
+                             kind="danger", default="keep") != "discard":
                 return
         super().reject()
 
@@ -4816,7 +4810,7 @@ class SellerWindow(MainWindow):
                 detail=request_detail_data(row, row["requestId"] in drafting, phone_text, date_text) if row else None,
                 emptyTitle="검색 결과가 없습니다" if searching else "새 견적요청이 없습니다",
                 emptyHint="검색어를 지우거나 견적 가져오기를 확인하세요." if searching else "견적 가져오기(F5)로 최신 요청을 확인하세요.",
-                openEnabled=self.request_detail_primary.isEnabled(), deleteEnabled=self.request_detail_delete.isEnabled(),
+                openEnabled=self.request_detail_primary.isEnabled(), deleteEnabled=bool(self.manager and not self.task and self.data.get("paired") and not getattr(self, "demo_mode", False)),
                 busy=self.task is not None, large=bool(QApplication.instance().property("namufarmLargeFont")))
         except Exception as error:  # 표시 실패가 업무를 막지 않도록 기존 목록으로 돌아간다.
             self.message.setText("새 화면 표시 오류로 기존 화면을 사용합니다 · " + str(error)[:160])
@@ -6666,19 +6660,15 @@ class SellerWindow(MainWindow):
         """Another device changed this shared quote while this PC has a different copy."""
         if getattr(self, "demo_mode", False) or not self.manager or self.task:
             return
-        box = QMessageBox(self)
-        box.setWindowTitle("다른 기기에서 수정한 견적")
-        box.setText(f"{draft_quote_number(draft)} · {draft.get('customerName', '')}\n\n"
-                    "다른 기기에서 이 견적을 수정했고, 이 PC의 내용과 다릅니다.\n"
-                    "사용할 내용을 선택해주세요. 선택하지 않은 내용은 PC 보관함 백업에 남습니다.")
-        server = box.addButton("서버 내용 사용", QMessageBox.ButtonRole.AcceptRole)
-        local = box.addButton("이 PC 수정본 저장", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("나중에", QMessageBox.ButtonRole.RejectRole)
-        box.exec()
-        clicked = box.clickedButton()
-        if clicked not in (server, local):
+        clicked = notice.choose(
+            self, "다른 기기에서 수정한 견적",
+            f"{draft_quote_number(draft)} · {draft.get('customerName', '')}\n"
+            "다른 기기에서 이 견적을 수정했고, 이 PC의 내용과 다릅니다.\n"
+            "사용할 내용을 선택해주세요. 선택하지 않은 내용은 PC 보관함 백업에 남습니다.",
+            (("나중에", None, ""), ("이 PC 수정본 저장", "local", ""), ("서버 내용 사용", "server", "main")), default="server")
+        if clicked not in ("server", "local"):
             return
-        use_server = clicked is server
+        use_server = clicked == "server"
         identifier = draft["id"]
         self.run_job("서버 확정견적과 맞추는 중…", lambda: self.manager.resolve_quote_conflict(identifier, use_server))
 

@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDia
     QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLCDNumber, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QPushButton, QSizePolicy, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
+from . import notice
 from .app import table, fill_table
 from .errors import UserError
 from .nursery import INITIALS, NurseryStore, initial
@@ -431,14 +432,8 @@ class NurseryPage(QWidget):
                 return '\n'.join('%s: %s' % (title, row[key]) for key, title in names.items() if key in row)
             text = 'PC 수정과 서버 내용이 다릅니다.\n\nPC\n%s\n\n서버\n%s' % (
                 summary(preview['operation']['after']), summary(preview['remote']))
-            box = QMessageBox(self)
-            box.setWindowTitle('농원·묘목 충돌 확인')
-            box.setText(text)
-            use = box.addButton('서버 내용 사용', QMessageBox.ButtonRole.AcceptRole)
-            keep = box.addButton('PC 자료 유지', QMessageBox.ButtonRole.RejectRole)
-            box.setDefaultButton(keep)
-            box.exec()
-            if box.clickedButton() == use:
+            if notice.choose(self, '농원·묘목 충돌 확인', text,
+                             (('PC 자료 유지', 'keep', ''), ('서버 내용 사용', 'server', 'main')), default='keep') == 'server':
                 try:
                     self.store().use_server(preview)
                     self.changed()

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QDoubleSpinBox,
 )
 
+from . import notice
 from .api import DEFAULT_URL
 from .commerce import sale_number
 from .presentation import phone_text, date_text, phones_in_text
@@ -363,21 +364,13 @@ class MainWindow(QMainWindow):
     def vault_open_failed(self, error=""):
         if self.manager or self.task:
             return
-        box = QMessageBox(self)
-        box.setWindowTitle("PC 자료 확인")
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setText("이 Windows 계정에서 열 수 없는 자료입니다. 기존 자료는 지우지 않았습니다.")
-        if error:
-            box.setDetailedText(str(error))
-        retry = box.addButton("다시 시도", QMessageBox.ButtonRole.AcceptRole)
-        fresh = box.addButton("새 자료로 시작", QMessageBox.ButtonRole.ActionRole)
-        close = box.addButton("닫기", QMessageBox.ButtonRole.RejectRole)
-        box.setDefaultButton(retry)
-        box.setEscapeButton(close)
-        box.exec()
-        if box.clickedButton() is retry:
+        clicked = notice.choose(
+            self, "PC 자료 확인", "이 Windows 계정에서 열 수 없는 자료입니다.\n기존 자료는 지우지 않았습니다.",
+            (("닫기", "close", ""), ("새 자료로 시작", "fresh", ""), ("다시 시도", "retry", "main")),
+            default="retry", escape="close", detail=error)
+        if clicked == "retry":
             self.open_vault()
-        elif box.clickedButton() is fresh:
+        elif clicked == "fresh":
             answer = QMessageBox.question(self, "새 자료로 시작",
                 "기존 '자료' 폴더 전체를 '자료_보관_날짜-시각'으로 보관한 뒤 새 자료를 만듭니다.\n"
                 "삭제하거나 덮어쓰지 않습니다. 서버 미전송 기록은 보관 폴더에만 남습니다. 계속할까요?",
@@ -601,7 +594,9 @@ class MainWindow(QMainWindow):
         index = self.request_table.currentRow()
         if not 0 <= index < len(self.request_rows):
             return
-        if QMessageBox.question(self, "문의 삭제", "선택 문의와 연결된 미구매 견적 사본을 삭제할까요?\n휴대폰은 다음 요청함 동기화 때 반영합니다.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+        chosen = self.request_rows[index]
+        who = chosen["personal"].get("customerName") or "이름 없음"
+        if QMessageBox.question(self, "견적요청 삭제", f"{who} · {chosen.get('receiptNumber') or '접수번호 없음'}\n이 견적요청과 연결된 미구매 견적 사본을 삭제할까요?\n휴대폰은 다음 요청함 동기화 때 반영합니다.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
         request_id = self.request_rows[index]["requestId"]
         self.run_job("문의 삭제 서버 확인 중…", lambda: self.manager.close_request(request_id), self.request_deleted)
@@ -1218,6 +1213,7 @@ def main():
     app.setStyle("Fusion")
     apply_dark_palette(app)
     app.setStyleSheet(workspace_style())
+    notice.install()
     from .workspace import SellerWindow
     window = SellerWindow()
     # SellerWindow uses a fixed FHD client area, with a smaller-screen fallback.

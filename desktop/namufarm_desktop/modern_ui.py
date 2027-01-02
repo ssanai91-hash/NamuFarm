@@ -261,6 +261,11 @@ class ProgressToast(QQuickWidget if QQuickWidget is not None else QWidget):
         self.root.setProperty("phase", "success" if ok else "error")
         QTimer.singleShot(0, self.place)
 
+    def done(self, title, message, large=False):
+        """끝난 작업의 결과만 잠깐 보여 준다."""
+        self.start(title, large)
+        self.finish(True, message)
+
     @Slot()
     def dismiss(self):
         self.root.setProperty("phase", "hidden")

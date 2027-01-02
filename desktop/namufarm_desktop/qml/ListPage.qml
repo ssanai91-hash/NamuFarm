@@ -19,6 +19,8 @@ Rectangle {
     property bool allPeriod: true
     property string sortText: ""
     property bool hasMore: false
+    property bool rowTrash: false       // 줄마다 휴지통을 두는 목록(견적·농원)
+    property bool trashEnabled: false
     property string emptyTitle: ""
     property string emptyHint: ""
     property string pickHint: ""
@@ -38,7 +40,8 @@ Rectangle {
     readonly property bool tight: listWidth < 760 * k
     readonly property int nameCol: Math.round(Math.max((tight ? 200 : 260) * k, listWidth * 0.29))
     readonly property int statusCol: Math.round((tight ? 96 : 128) * k)
-    readonly property int amountCol: Math.round((tight ? 118 : 160) * k)
+    readonly property int trashCol: rowTrash ? Math.round(52 * k) : 0
+    readonly property int amountCol: Math.round((tight ? 118 : 160) * k) + trashCol
 
     function tint(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     function rowIndex(id) { for (var i = 0; i < rows.length; i++) if (rows[i].id === id) return i; return -1 }
@@ -238,7 +241,7 @@ Rectangle {
                         Tag { anchors.centerIn: parent; text: row.r.status; fore: row.tone; back: root.tint(row.tone, 0.17) }
                     }
                     T {
-                        x: list.width - root.amountCol - 14; width: root.amountCol - 4
+                        x: list.width - root.amountCol - 14; width: root.amountCol - root.trashCol - 4
                         anchors.verticalCenter: parent.verticalCenter
                         horizontalAlignment: Text.AlignRight
                         text: row.r.amount; size: root.tight ? 17 : 20; font.bold: true; color: root.ink
@@ -250,6 +253,13 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: { list.forceActiveFocus(); namufarm.select(row.r.id) }
                         onDoubleClicked: namufarm.run("open", row.r.id)
+                    }
+                    TrashBtn {
+                        visible: root.rowTrash
+                        anchors.right: parent.right; anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        enabled: root.trashEnabled
+                        onClicked: namufarm.run("remove", row.r.id)
                     }
                 }
             }
@@ -423,27 +433,18 @@ Rectangle {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                 anchors.margins: 14
                 spacing: 8
-                ActBtn { name: "primary"; width: parent.width; height: 58 * root.k; tone: "green"; size: 20 }
                 Row {
+                    id: extras
+                    readonly property bool removing: !!root.actions.remove && !root.rowTrash
+                    readonly property int count: (root.actions.edit ? 1 : 0) + (root.actions.document ? 1 : 0) + (removing ? 1 : 0)
+                    readonly property real cell: (width - 8 * (count - 1)) / Math.max(1, count)
                     width: parent.width; spacing: 8
-                    visible: !!root.actions.edit || !!root.actions.document
-                    ActBtn { name: "edit"; width: (parent.width - 8) / 2; height: 46 * root.k; size: 15 }
-                    ActBtn { name: "document"; width: (parent.width - 8) / 2; height: 46 * root.k; size: 15 }
+                    visible: count > 0
+                    ActBtn { name: "edit"; visible: !!root.actions.edit; width: extras.cell; height: 46 * root.k; size: 15 }
+                    ActBtn { name: "document"; visible: !!root.actions.document; width: extras.cell; height: 46 * root.k; size: 15 }
+                    ActBtn { name: "remove"; visible: extras.removing; width: extras.cell; height: 46 * root.k; size: 15; tone: "red" }
                 }
-                Item {
-                    width: parent.width; height: 34 * root.k
-                    T { anchors.left: parent.left; anchors.leftMargin: 4; anchors.right: remove.left; anchors.verticalCenter: parent.verticalCenter; text: root.busy ? "작업이 끝나면 버튼이 켜집니다" : "두 번 클릭 · Enter로도 열려요"; size: 14; color: root.soft }
-                    Rectangle {
-                        id: remove
-                        readonly property var a: root.actions.remove || ({text: "", enabled: false})
-                        anchors.right: parent.right
-                        width: removeText.implicitWidth + 24; height: parent.height; radius: 9
-                        opacity: a.enabled ? 1 : 0.45
-                        color: removeArea.containsMouse && a.enabled ? "#3A2426" : "transparent"
-                        T { id: removeText; anchors.centerIn: parent; text: remove.a.text; size: 15; font.bold: true; color: "#F4A6A0" }
-                        MouseArea { id: removeArea; anchors.fill: parent; hoverEnabled: true; enabled: remove.a.enabled; cursorShape: Qt.PointingHandCursor; onClicked: namufarm.run("remove", root.selectedId) }
-                    }
-                }
+                ActBtn { name: "primary"; width: parent.width; height: 60 * root.k; tone: "green"; size: 20 }
             }
         }
     }
@@ -486,7 +487,7 @@ Rectangle {
         readonly property real textWidth: btnText.implicitWidth
         signal clicked()
         readonly property var face: ({plain: ["#3A424B", "#2A3037", "#5A6672"], green: ["#369664", "#246A47", "#4FB583"],
-                                      on: ["#4B5661", "#38424C", "#C7D0D7"]})[tone]
+                                      on: ["#4B5661", "#38424C", "#C7D0D7"], red: ["#482E30", "#372527", "#915D60"]})[tone]
         opacity: enabled ? 1 : 0.42
         scale: btnArea.pressed ? 0.98 : 1
         Behavior on scale { NumberAnimation { duration: 90 } }
@@ -498,7 +499,7 @@ Rectangle {
                 GradientStop { position: 1; color: btnArea.containsMouse && btn.enabled ? Qt.lighter(btn.face[1], 1.18) : btn.face[1] }
             }
             border.color: btn.face[2]
-            T { id: btnText; anchors.centerIn: parent; text: btn.text; size: btn.size; font.bold: true; color: "#FFFFFF" }
+            T { id: btnText; anchors.centerIn: parent; text: btn.text; size: btn.size; font.bold: true; color: btn.tone === "red" ? "#F6B5AF" : "#FFFFFF" }
         }
         MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: btn.clicked() }
     }
@@ -531,6 +532,33 @@ Rectangle {
             }
             Column { id: inner; width: parent.width; spacing: 4 }
         }
+    }
+    // 줄 오른쪽 끝의 휴지통. 누르면 그 줄을 고른 뒤 기존 삭제 확인창을 연다.
+    component TrashBtn: Rectangle {
+        id: trash
+        signal clicked()
+        readonly property bool hot: trashArea.containsMouse && enabled
+        width: 42 * root.k; height: width; radius: 11
+        opacity: enabled ? 1 : 0.35
+        color: trashArea.pressed ? "#6B3532" : hot ? "#4E2C2D" : "#262B30"
+        border.color: hot ? "#D98079" : "#434C55"
+        Canvas {
+            id: trashArt
+            anchors.centerIn: parent
+            width: 22 * root.k; height: width
+            property color ink: trash.hot ? "#FFC9C4" : "#D9918B"
+            onInkChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onPaint: {
+                var c = getContext("2d"); c.reset(); c.scale(width / 24, width / 24);
+                c.strokeStyle = ink; c.lineWidth = 2; c.lineCap = "round"; c.lineJoin = "round";
+                c.beginPath(); c.moveTo(3, 6); c.lineTo(21, 6);
+                c.moveTo(9, 6); c.lineTo(9, 3); c.lineTo(15, 3); c.lineTo(15, 6);
+                c.moveTo(6, 6); c.lineTo(7, 21); c.lineTo(17, 21); c.lineTo(18, 6);
+                c.moveTo(10, 10); c.lineTo(10, 17); c.moveTo(14, 10); c.lineTo(14, 17); c.stroke();
+            }
+        }
+        MouseArea { id: trashArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: trash.clicked() }
     }
     component Grip: Item {
         id: gripRoot

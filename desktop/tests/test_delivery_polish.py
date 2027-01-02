@@ -11,6 +11,7 @@ from namufarm_desktop.commerce import (new_draft, normalize_sms_recipient,
     order_from_draft, quote_delivery_fingerprint)
 from namufarm_desktop.domain import metadata
 from namufarm_desktop.errors import UserError
+from namufarm_desktop.notice import NoticeDialog
 from namufarm_desktop.service import Manager
 from namufarm_desktop.ui_theme import workspace_style
 from namufarm_desktop.workspace import (QuoteSmsDialog, QuoteEmailDialog,
@@ -149,7 +150,7 @@ class DeliveryPolishTest(QtTestCase):
         seen = []
         def respond(discard=False):
             prompt = QApplication.activeModalWidget()
-            self.assertIsInstance(prompt, QMessageBox)
+            self.assertIsInstance(prompt, NoticeDialog)
             seen.append(prompt.defaultButton().text())
             next(b for b in prompt.buttons() if b.text() == ('저장하지 않고 닫기' if discard else '계속 작성')).click()
         QTimer.singleShot(0, respond)
