@@ -114,23 +114,23 @@ class WorkbenchBridge(QObject):
             self._later(buttons[name].click)  # 기존 활성 조건을 그대로 따른다.
 
 
-class WorkbenchOverlay(QQuickWidget if QQuickWidget is not None else QObject):
+class DialogOverlay(QQuickWidget if QQuickWidget is not None else QObject):
+    """기존 작성 창 위에 QML을 덮는 공통 틀. 값의 기준은 숨긴 기존 입력칸이다(작업대·고객 배송정보 공용)."""
+    qml_name, bridge_type = "", None
+
     def __init__(self, dialog, on_graphics_error=None):
         super().__init__(dialog)
-        self.dialog, self._shown, self.active = dialog, {}, False
-        self.mode = ("confirmed" if getattr(dialog, "confirmed_result", False) else
-                     "items" if dialog.items_only else "edit")
+        self.dialog, self._shown, self.active, self.classic = dialog, {}, False, []
+        self.hide()  # 준비가 끝나기 전 실패하면 숨은 채로 남아 기존 화면을 가리지 않는다.
+        self.prepare()
         self.setClearColor(QColor("#15171A"))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.bridge = WorkbenchBridge(self)
+        self.bridge = self.bridge_type(self)
         self.rootContext().setContextProperty("namufarm", self.bridge)
-        self.hide()  # 준비가 끝나기 전 실패하면 숨은 채로 남아 기존 화면을 가리지 않는다.
-        self.root = _load(self, "Workbench.qml")
+        self.root = _load(self, self.qml_name)
         self.root.setProperty("large", bool(QApplication.instance().property("namufarmLargeFont")))
-        self.classic = [dialog.findChild(QFrame, "workbenchHeader"), dialog.customer_scroll,
-                        dialog.workbench_scroll, dialog.workbench_footer]
         if any(widget is None for widget in self.classic):
-            raise RuntimeError("작업대 구성을 확인하지 못했습니다.")
+            raise RuntimeError("작성 창 구성을 확인하지 못했습니다.")
         self._push(self.snapshot())  # 표시할 수 없는 자료면 여기서 실패해 기존 화면을 그대로 쓴다.
         for widget in self.classic:
             widget.hide()
@@ -147,21 +147,22 @@ class WorkbenchOverlay(QQuickWidget if QQuickWidget is not None else QObject):
         self._timer.start(150)
         dialog.finished.connect(self._timer.stop)
         self.setFocus()
-        QTimer.singleShot(0, self, self.root.focusFirst)
+        QTimer.singleShot(0, self, self.ready)
+
+    def prepare(self):
+        """classic(숨길 기존 위젯)과 화면별 상태를 정한다."""
+
+    def ready(self):
+        """화면이 준비된 뒤 첫 입력칸 포커스 등."""
+
+    def restored(self):
+        """기존 화면으로 돌아간 뒤 배치를 다시 맞춘다."""
 
     def run(self, action):
         if not self.active:
             return
         action()
         self.sync()
-
-    def add_item(self):
-        before = self.dialog.items.rowCount()
-        self.dialog.add_item_button.click()
-        self.sync()
-        self.setFocus()
-        if self.dialog.items.rowCount() > before:
-            QTimer.singleShot(0, self, lambda: self.root.focusRow(before))
 
     def detach(self):
         """입력값은 기존 칸에 모두 들어 있으므로 화면만 바꾼다."""
@@ -174,14 +175,14 @@ class WorkbenchOverlay(QQuickWidget if QQuickWidget is not None else QObject):
         for widget in self.classic:
             widget.show()
         self.dialog.layout().setStretch(1, 1)
-        self.dialog._workbench_fit_timer.start(0)
+        self.restored()
 
     def sync(self):
         if not self.active:
             return
         try:
             self._push(self.snapshot())
-        except Exception:  # 표시 실패가 작성 중인 견적을 막지 않도록 기존 화면으로 돌아간다.
+        except Exception:  # 표시 실패가 작성 중인 내용을 막지 않도록 기존 화면으로 돌아간다.
             self.detach()
 
     def _push(self, values):
@@ -189,6 +190,31 @@ class WorkbenchOverlay(QQuickWidget if QQuickWidget is not None else QObject):
             if name not in self._shown or self._shown[name] != value:
                 self._shown[name] = value
                 self.root.setProperty(name, value)
+
+
+class WorkbenchOverlay(DialogOverlay):
+    qml_name, bridge_type = "Workbench.qml", WorkbenchBridge
+
+    def prepare(self):
+        dialog = self.dialog
+        self.mode = ("confirmed" if getattr(dialog, "confirmed_result", False) else
+                     "items" if dialog.items_only else "edit")
+        self.classic = [dialog.findChild(QFrame, "workbenchHeader"), dialog.customer_scroll,
+                        dialog.workbench_scroll, dialog.workbench_footer]
+
+    def ready(self):
+        self.root.focusFirst()
+
+    def restored(self):
+        self.dialog._workbench_fit_timer.start(0)
+
+    def add_item(self):
+        before = self.dialog.items.rowCount()
+        self.dialog.add_item_button.click()
+        self.sync()
+        self.setFocus()
+        if self.dialog.items.rowCount() > before:
+            QTimer.singleShot(0, self, lambda: self.root.focusRow(before))
 
     def _problem(self, rows):
         """합계를 낼 수 없을 때 어디를 채워야 하는지 알려 준다(표시만)."""

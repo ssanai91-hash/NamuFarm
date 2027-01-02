@@ -4829,6 +4829,8 @@ class SellerWindow(MainWindow):
         self.modern_lists_on = bool(active and self.modern_lists)
         for view in self.modern_lists.values():
             view.set_active(self.modern_lists_on)
+        if self.modern_lists and hasattr(self, "page_action_widgets"):
+            self.export_button.setVisible(not self.modern_lists_on and self.stack.currentIndex() == self.PAGE_SHIPPING)
 
     def update_sidebar_clock(self):
         current = datetime.now(SEOUL)
@@ -5223,7 +5225,8 @@ class SellerWindow(MainWindow):
         info = QHBoxLayout()
         self.shipping_filter_summary = label("", "muted", True)
         info.addWidget(self.shipping_filter_summary, 1)
-        info.addWidget(button("로젠 기업택배 열기 ↗", lambda: QDesktopServices.openUrl(QUrl("https://logis.ilogen.com"))))
+        self.shipping_logen_button = button("로젠 기업택배 열기 ↗", lambda: QDesktopServices.openUrl(QUrl("https://logis.ilogen.com")))
+        info.addWidget(self.shipping_logen_button)
         layout.addLayout(info)
         self.shipping_table = table(["주문번호", "수령인", "연락처", "배송주소", "수량", "배송 상태", "송장번호", "배송완료일", "판매금액"])
         self.shipping_table.setSelectionMode(self.shipping_table.SelectionMode.ExtendedSelection)
@@ -5231,6 +5234,7 @@ class SellerWindow(MainWindow):
         self.shipping_columns = ((0, .6, 180), (1, 1, 130), (3, 2.8), (4, 1), (5, 1.8), (6, 1.8))
         self.shipping_table.set_column_layout(self.shipping_columns)
         layout.addWidget(self.shipping_table, 1)
+        self.shipping_page_layout = layout
         self.shipping_more = button("50건 더 보기", lambda: self.more_list_rows("shipping"))
         self.shipping_more.hide()
         layout.addWidget(self.shipping_more)
@@ -5258,11 +5262,14 @@ class SellerWindow(MainWindow):
         self.shipping_complete.setEnabled(False)
         self.shipping_complete.setToolTip("실제 배송이 완료된 주문을 선택해 완료 처리합니다.")
         preparation = QHBoxLayout()
-        preparation.addWidget(label("송장 준비", "sectionTitle"))
+        self.shipping_prepare_label = label("송장 준비", "sectionTitle")
+        preparation.addWidget(self.shipping_prepare_label)
         preparation.addWidget(self.export_button)
         preparation.addStretch()
-        preparation.addWidget(button("전체 선택", self.shipping_table.selectAll))
-        preparation.addWidget(button("선택 해제", self.shipping_table.clearSelection))
+        self.shipping_select_all = button("전체 선택", self.shipping_table.selectAll)
+        self.shipping_select_none = button("선택 해제", self.shipping_table.clearSelection)
+        preparation.addWidget(self.shipping_select_all)
+        preparation.addWidget(self.shipping_select_none)
         layout.addLayout(preparation)
         actions.addWidget(self.import_button)
         actions.addStretch()
@@ -5270,6 +5277,7 @@ class SellerWindow(MainWindow):
         actions.addWidget(self.print_button)
         box.addLayout(actions)
         layout.addWidget(panel)
+        self.shipping_panel = panel
         self.export_button.setToolTip("선택 주문을 로젠 XLS로 저장하고 로젠 프로그램에 불러와 운송장을 출력하세요.")
         set_button_icon(self.export_button, "document", "#ffffff")
         set_button_icon(self.import_button, "folder")
@@ -5293,7 +5301,8 @@ class SellerWindow(MainWindow):
         self.update_page_title(index)
         if hasattr(self, "page_action_widgets"):
             for page, widget in self.page_action_widgets.items():
-                widget.setVisible(index == page)
+                # 새 배송 화면은 ① 단계에 같은 버튼이 있어 머리글에서는 숨긴다.
+                widget.setVisible(index == page and not (widget is self.export_button and self.modern_list_active("shipping")))
             self.report_shipping_history.setVisible(index == self.PAGE_REPORTS)
         if hasattr(self, "manual_quote_button"):
             self.manual_quote_button.setVisible(index == self.PAGE_REQUESTS)
@@ -5515,7 +5524,10 @@ class SellerWindow(MainWindow):
                         self.request_page_layout.indexOf(self.request_splitter) + 1, self.modern_requests, 1)
                 from .modern_lists import ModernList, QuoteListAdapter, SaleListAdapter
                 views = {"draft": ModernList(QuoteListAdapter(self), self), "sale": ModernList(SaleListAdapter(self), self)}
-                for kind, page_layout, anchor in (("draft", self.draft_page_layout, self.draft_table),
+                from .modern_shipping import ModernShipping
+                views["shipping"] = ModernShipping(self)
+                for kind, page_layout, anchor in (("shipping", self.shipping_page_layout, self.shipping_table),
+                                                  ("draft", self.draft_page_layout, self.draft_table),
                                                   ("sale", self.sale_page_layout, self.sale_splitter)):
                     views[kind].view.sceneGraphError.connect(self.modern_graphics_failed)
                     page_layout.insertWidget(page_layout.indexOf(anchor) + 1, views[kind], 1)
@@ -5549,6 +5561,16 @@ class SellerWindow(MainWindow):
                 dialog.modern_attach = self.attach_modern_workbench  # 확정견적에서 여는 수정 창에도 적용
         except Exception as error:
             self.message.setText("새 작업대를 불러오지 못해 기존 작업대를 사용합니다 · " + str(error)[:160])
+
+    def attach_modern_order(self, dialog):
+        """V2 고객·배송정보 창을 덮는다. 실패하면 기존 창을 그대로 쓴다."""
+        if not self.modern_ui_check.isChecked():
+            return
+        try:
+            from .modern_order import attach_order
+            attach_order(dialog, self.modern_graphics_failed)
+        except Exception as error:
+            self.message.setText("새 배송정보 창을 불러오지 못해 기존 창을 사용합니다 · " + str(error)[:160])
 
     def modern_graphics_failed(self, _error, detail):
         """그래픽 초기화 실패: 지금은 기존 화면, 다음 실행은 소프트웨어 그리기로 자동 재시도(한 번)."""
@@ -6211,7 +6233,10 @@ class SellerWindow(MainWindow):
             self.shipping_table.clearSelection()
             self.shipping_table.selectRow(matches[0])
             self.navigate(self.PAGE_SHIPPING)
-            self.tracking_input.setFocus()
+            if self.modern_list_active("shipping"):
+                self.modern_lists["shipping"].focus_tracking()
+            else:
+                self.tracking_input.setFocus()
             return True
         if len(matches) > 1:
             self.shipping_table.clearSelection()
@@ -6343,6 +6368,7 @@ class SellerWindow(MainWindow):
             return
         row = self.sale_rows[index]
         dialog = CustomerOrderDialog(row, self)
+        self.attach_modern_order(dialog)
         initial_action = getattr(self, "_customer_initial_action", None)
         self._customer_initial_action = None
         if initial_action:
@@ -6413,7 +6439,8 @@ class SellerWindow(MainWindow):
                   if history else (row["metadata"].get("paidAt") or 0), reverse=True)
         matched_count = len(rows)
         rows = rows[:self._list_limits["shipping"]]
-        self.shipping_more.setVisible(matched_count > len(rows))
+        self._list_has_more["shipping"] = matched_count > len(rows)
+        self.shipping_more.setVisible(self._list_has_more["shipping"] and not self.modern_list_active("shipping"))
         basis = "배송완료일" if history else "입금확인일"
         self.shipping_filter_summary.setText(
             f"총 {matched_count:,}건 · 표시 {len(rows):,}건 · {self.shipping_period.description()} · {basis} 기준")
@@ -6469,6 +6496,7 @@ class SellerWindow(MainWindow):
                 actual = tracking_number(new["private"]["order"])
                 if "".join(filter(str.isdigit, typed_tracking)) != "".join(filter(str.isdigit, actual)):
                     self.shipping_status.setText(self.shipping_status.text() + " · 주문 변경됨: 입력하던 송장번호를 다시 확인하세요.")
+        self.sync_modern_lists()  # 위에서 되살린 송장번호·안내까지 새 화면에 반영
 
     def selected_shipping(self):
         rows = getattr(self, "shipping_rows", [])
