@@ -309,7 +309,7 @@ QDialog#quoteWorkbench #workbenchFooter QPushButton{min-height:52px;}
 QDialog#quoteWorkbench QLabel#workbenchTotal{font-size:@total@px;font-weight:700;color:#9DDFB4;}
 QDialog#quoteWorkbench QFrame#workbenchShipping{background:@w-soft@;border:0;border-top:1px solid @w-line@;border-bottom-left-radius:14px;border-bottom-right-radius:14px;}
 QDialog#quoteWorkbench #workbenchShipping QLineEdit{min-height:28px;}
-QDialog#quoteWorkbench #workbenchShipping #unitPriceEditor QPushButton{min-width:0;max-width:16777215px;min-height:0;padding:0;}
+QDialog#quoteWorkbench #workbenchShipping #unitPriceEditor QPushButton{min-width:0;max-width:4000px;min-height:0;padding:0;}
 QDialog#quoteWorkbench #workbenchShipping #unitPriceEditor QLineEdit{min-width:0;min-height:0;padding:0 4px;}
 QDialog#quoteWorkbench #workbenchOriginalText{background:#202D3D;border:1px solid #293E59;border-radius:10px;padding:6px 8px;font-size:@body@px;}
 QDialog#quoteWorkbench QPushButton[deliveryCompletion="true"]{min-width:180px;max-width:200px;min-height:64px;font-size:@detail@px;font-weight:700;border-radius:14px;}

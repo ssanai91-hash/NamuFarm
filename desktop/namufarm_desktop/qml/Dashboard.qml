@@ -114,7 +114,7 @@ Rectangle {
                     delegate: KpiCard {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 10
-                        Layout.preferredHeight: Math.max(176 * root.k, Math.min(236 * root.k, root.height * 0.25))
+                        Layout.preferredHeight: Math.max(200 * root.k, Math.min(236 * root.k, root.height * 0.25))
                         data_: modelData
                         scale_: root.k
                         fontFamily: root.fontFamily

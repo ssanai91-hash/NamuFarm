@@ -4781,6 +4781,8 @@ class SellerWindow(MainWindow):
         view = getattr(self, "modern_requests", None)
         if view is None or not self.modern_ui_check.isChecked():
             return
+        if not hasattr(self, "request_rows"):
+            return  # 시작 중: 첫 자료(apply_view)가 들어오면 다시 호출된다.
         from .modern_ui import request_detail_data, request_list_row
         try:
             drafting = {draft.get("sourceRequestId") for draft in self.data.get("drafts", [])}

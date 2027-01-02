@@ -209,7 +209,11 @@ class ProgressToast(QQuickWidget if QQuickWidget is not None else QWidget):
         self.setClearColor(Qt.GlobalColor.transparent)
         self.rootContext().setContextProperty("toastHost", self)
         self.root = _load(self, "ProgressToast.qml", QQuickWidget.ResizeMode.SizeViewToRootObject)
-        self.root.heightChanged.connect(self.place)
+        # QML이 그려지는 도중 크기를 바꾸면 그리기가 중첩되므로(QQuickRenderControl 오류) 한 박자 뒤에 옮긴다.
+        self._place_timer = QTimer(self)
+        self._place_timer.setSingleShot(True)
+        self._place_timer.timeout.connect(self.place)
+        self.root.heightChanged.connect(lambda: self._place_timer.start(0))
         self._steps, self._started = [], monotonic()
         host.installEventFilter(self)
         self.hide()
