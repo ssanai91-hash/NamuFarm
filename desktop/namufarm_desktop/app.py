@@ -1211,6 +1211,8 @@ def main():
     app.setApplicationName("NamuFarmDesktop")
     app.setOrganizationName("NamuFarm")
     app.setStyle("Fusion")
+    if hasattr(app.styleHints(), "setColorScheme"):
+        app.styleHints().setColorScheme(Qt.ColorScheme.Dark)  # 윈도우 제목줄도 어둡게
     apply_dark_palette(app)
     app.setStyleSheet(workspace_style())
     notice.install()

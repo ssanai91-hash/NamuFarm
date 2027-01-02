@@ -383,10 +383,10 @@ WORK_WINDOW_ACCENTS = {
 
 
 def _work_window_css():
-    css = ["QFrame#workWindowHeader{background:@sidebar@;border:0;border-bottom:4px solid #F5A623;border-radius:10px;}",
+    css = ["QFrame#workWindowHeader{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #2B3138,stop:1 #1D2126);border:1px solid #4A545E;border-radius:14px;}",
            "QFrame#workWindowHeader QLabel{background:transparent;border:0;color:@text@;}",
-           "QFrame#workWindowHeader QLabel#workWindowChip{font-size:@section@px;font-weight:700;border-radius:8px;padding:4px 12px;}",
-           "QFrame#workWindowHeader QLabel#workWindowSubtitle{font-size:@small@px;color:#CFE3D8;}",
+           "QFrame#workWindowHeader QLabel#workWindowChip{font-size:@section@px;font-weight:700;border-radius:9px;padding:6px 14px;}",
+           "QFrame#workWindowHeader QLabel#workWindowSubtitle{font-size:@body@px;font-weight:700;color:#DCE6F2;}",
            "QPushButton[tier=\"quiet\"]{background:@btn-face@;color:#CFD6DC;border:1px solid @input-border@;border-radius:10px;min-width:80px;min-height:44px;padding:0 16px;}",
            "QPushButton[tier=\"quiet\"]:hover{background:@table-head@;color:@text@;}",
            "QPushButton[tier=\"main\"]{min-height:52px;min-width:150px;font-size:@action@px;font-weight:700;border-radius:12px;}",
@@ -394,7 +394,7 @@ def _work_window_css():
            "QPushButton#smsAction:disabled,QPushButton#mailAction:disabled,QPushButton#pdfAction:disabled,QPushButton[role=\"outline\"]:disabled"
            "{background:@disabled-bg@;color:@disabled-text@;border:1px solid #2E343B;}"]
     for key, (solid, on) in WORK_WINDOW_ACCENTS.items():
-        css.append(f'QFrame#workWindowHeader[category="{key}"]{{border-bottom-color:{solid};}}')
+        css.append(f'QFrame#workWindowHeader[category="{key}"]{{border-color:{solid};}}')
         css.append(f'QFrame#workWindowHeader QLabel#workWindowChip[category="{key}"]{{background:{solid};color:{on};}}')
     return "\n".join(css) + "\n"
 

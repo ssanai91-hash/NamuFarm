@@ -33,6 +33,7 @@ from .domain import SEOUL, profit, require
 from .errors import UserError
 from . import notice
 from .delivery_recovery import DeliveryRecoveryTools
+from .delivery_view import DeliveryStatus, DeliverySteps, delivery_states, person_card
 from .lan_delivery_ui import choose_phone_route
 from .lan_monitor import PhoneMonitor
 from .shipping_excel import shipping_xls, parse_tracking_xls, export_orders, UPLOAD_SHEET
@@ -92,10 +93,10 @@ def fit_delivery_message(dialog):
         return
     large = bool(QApplication.instance().property("namufarmLargeFont"))
     dialog.message.setMinimumHeight(100)
-    dialog.status.setMinimumHeight(42 if large else 38)
     layout = dialog.layout()
-    layout.setSpacing(4)
-    layout.setContentsMargins(12, 8, 12, 8)
+    low = dialog.height() < 700
+    layout.setSpacing(6 if low else 10)
+    layout.setContentsMargins(16, 10, 16, 10) if low else layout.setContentsMargins(20, 16, 20, 16)
     if not dialog.isVisible():
         return
     dialog._delivery_fitting = True
@@ -105,7 +106,7 @@ def fit_delivery_message(dialog):
         width = max(1, body.viewport().width() - 12)
         height = max(1, body.viewport().height() - 12)
         # Fit ordinary quotes while keeping long messages fully editable and accessible.
-        minimum, preferred = (16, 17) if large else (14, 15)
+        minimum, preferred = (16, 19) if large else (14, 17)
         size = preferred
         document = QTextDocument()
         document.setDocumentMargin(0)
@@ -130,10 +131,21 @@ def setup_delivery_reading(dialog, layout):
     """Give the body all remaining space, with one line for the current status."""
     dialog.setMinimumSize(620, 560)
     dialog.message.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-    dialog.message.setStyleSheet("QPlainTextEdit{padding:6px;font-size:@size@px;}".replace(
-        "@size@", "17" if QApplication.instance().property("namufarmLargeFont") else "15"))
+    dialog.message.setStyleSheet("QPlainTextEdit{padding:10px;border-radius:12px;font-size:@size@px;}".replace(
+        "@size@", "19" if QApplication.instance().property("namufarmLargeFont") else "17"))
     dialog.message.document().setDocumentMargin(0)
     dialog.message.textChanged.connect(lambda: fit_delivery_message(dialog))
+    for widget in dialog.findChildren(QPushButton):
+        widget.setAutoDefault(False)  # 번호·제목 칸에서 Enter를 눌러도 버튼이 눌리지 않게 한다.
+    channel = "email" if isinstance(dialog, QuoteEmailDialog) else "sms"
+    def show_steps():
+        dialog.steps.show_states(delivery_states(dialog, channel, getattr(dialog, "payment_notice", False)))
+    # 상태 문구 다음에 버튼·작업 값이 바뀌는 경우가 있어 한 박자 뒤에 읽는다.
+    timer = QTimer(dialog)
+    timer.setSingleShot(True)
+    timer.timeout.connect(show_steps)
+    dialog.status.changed.connect(lambda: timer.start(0))
+    show_steps()
     fit_delivery_message(dialog)
     QTimer.singleShot(0, lambda: fit_delivery_message(dialog))
 
@@ -2412,51 +2424,6 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
             QMessageBox.warning(self, "견적 입력 확인", str(error))
 
 
-class DeliveryStatusLog(QLineEdit):
-    """Bordered single-line current status, with the full text available for copying."""
-
-    def __init__(self, initial, parent=None):
-        super().__init__(parent)
-        self.setObjectName("deliveryStatusLog")
-        self.setAccessibleName("현재 전송 상태")
-        self.setReadOnly(True)
-        large = bool(QApplication.instance().property("namufarmLargeFont"))
-        self.setMinimumHeight(42 if large else 38)
-        self.setStyleSheet("""
-QLineEdit#deliveryStatusLog{background:#202328;color:#E8EBED;border:2px solid #66747F;border-radius:8px;min-height:0;padding:4px 8px;font-size:@font@px;}
-QLineEdit#deliveryStatusLog[state="pending"]{border-color:#C7A36B;}
-QLineEdit#deliveryStatusLog[state="ready"],QLineEdit#deliveryStatusLog[state="success"]{border-color:#80D5A1;}
-QLineEdit#deliveryStatusLog[state="failed"]{border-color:#F19B94;}
-""".replace("@font@", "17" if large else "15"))
-        self._last_text = ""
-        self.setText(initial)
-
-    def text(self):
-        return self._last_text
-
-    def setText(self, text):
-        text = str(text).strip()
-        if not text or text == self._last_text:
-            return
-        self._last_text = text
-        if text.startswith(("문자 전송 성공", "메일 전송 성공")):
-            state = "success"
-        elif text.startswith(("문자 전송 준비 실패", "메일 전송 준비 실패", "문자 전송 실패", "메일 전송 실패")):
-            state = "failed"
-        elif text.startswith(("문자 전송 가능", "메일 전송 가능")):
-            state = "ready"
-        else:
-            state = "pending"
-        self.setProperty("state", state)
-        self.style().unpolish(self)
-        self.style().polish(self)
-        stamp = datetime.now(SEOUL).strftime("%H:%M:%S")
-        display = f"[{stamp}] " + " ".join(text.splitlines())
-        super().setText(display)
-        self.setCursorPosition(0)
-        self.setToolTip(display)
-
-
 class QuoteSmsDialog(DeliveryRecoveryTools, QDialog):
     """견적 문자 작성, 실제 발송, 최종 성공/실패 확인 팝업."""
 
@@ -2504,22 +2471,11 @@ class QuoteSmsDialog(DeliveryRecoveryTools, QDialog):
         layout.addWidget(work_window_header("입금확인 문자 보내기" if payment else "견적 문자 보내기",
                                             "sales" if payment else "quotes",
                                             f"{self.draft.get('customerName') or '고객'} · {self.quote_number()}"))
-        if payment:
-            layout.addWidget(label("문자 전송 성공 후 입금확인을 누르면 판매관리에 등록됩니다.", "deliverySubtitle", True))
-
-        address_card = QFrame()
-        address_card.setObjectName("emailAddressCard")
-        address = QGridLayout(address_card)
-        address.setContentsMargins(10, 6, 10, 6)
-        address.setHorizontalSpacing(12)
-        address.setVerticalSpacing(8)
+        self.steps = DeliverySteps(["문자 작성", "전송", "전달 확인"] + (["입금확인"] if payment else []))
+        layout.addWidget(self.steps)
 
         self.recipient_name = label(self.draft.get("customerName") or "고객", wrap=True)
-        self.recipient_name.setMaximumWidth(160)
         self.recipient_phone = QLineEdit(self.draft.get("customerPhone", ""))
-        phone_width = 190 if QApplication.instance().property("namufarmLargeFont") else 170
-        self.recipient_name.setMaximumWidth(120)
-        self.recipient_phone.setFixedWidth(phone_width)
         self.recipient_phone.setMaxLength(20)
         self.recipient_phone.setAccessibleName("문자 수신 전화번호 · 수정 가능")
         self.recipient_phone.setPlaceholderText("수신 전화번호")
@@ -2527,22 +2483,17 @@ class QuoteSmsDialog(DeliveryRecoveryTools, QDialog):
         self.recipient_phone.textChanged.connect(self.recipient_changed)
         self.sender_phone = QLineEdit("발신 설정 확인 중…")
         self.sender_phone.setReadOnly(True)
-        self.sender_phone.setFixedWidth(phone_width)
-
-        address.addWidget(self.recipient_name, 0, 0)
-        address.addWidget(label("수신번호"), 0, 1)
-        address.addWidget(self.recipient_phone, 0, 2)
-        address.addWidget(label("발신"), 0, 3)
-        address.addWidget(self.sender_phone, 0, 4)
-        address.setColumnStretch(5, 1)
-        layout.addWidget(address_card)
+        for field in (self.recipient_phone, self.sender_phone):
+            field.setMinimumWidth(170)
+        layout.addWidget(person_card(self.recipient_name, (("받는 번호 · 이번 문자만 수정", self.recipient_phone, 2),
+                                                           ("보내는 방법", self.sender_phone, 2))))
 
         layout.addWidget(label("문자 내용", "emailSectionTitle"))
         self.message = QPlainTextEdit(self.default_message())
         self.message.setMinimumHeight(260)
         layout.addWidget(self.message, 1)
 
-        self.status = DeliveryStatusLog("문자 전송 준비 중", self)
+        self.status = DeliveryStatus("문자 전송 준비 중", self)
         layout.addWidget(self.status)
 
         actions = QHBoxLayout()
@@ -2873,41 +2824,27 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
         layout.addWidget(work_window_header("견적 메일 보내기", "quotes",
                                             f"{self.draft.get('customerName') or '고객'} · {self.quote_number()}"))
 
-        address_card = QFrame()
-        address_card.setObjectName("emailAddressCard")
-        address = QGridLayout(address_card)
-        address.setContentsMargins(10, 6, 10, 6)
-        address.setHorizontalSpacing(12)
-        address.setVerticalSpacing(8)
+        self.steps = DeliverySteps(["메일 작성", "전송", "전송 확인"])
+        layout.addWidget(self.steps)
 
         # 메일 수신인은 고객명을 기본으로 사용합니다.
         self.recipient_name = label(self.draft.get("customerName") or "고객", wrap=True)
-        self.recipient_name.setMaximumWidth(160)
         self.recipient_email = QLineEdit(self.draft.get("customerEmail", ""))
         self.recipient_email.setReadOnly(True)
         self.recipient_email.setMinimumWidth(0)
-        self.recipient_email.setMaximumWidth(300)
         self.sender_email = QLineEdit(self.SENDER_EMAIL)
         self.sender_email.setReadOnly(True)
         self.sender_email.setMinimumWidth(0)
-        self.sender_email.setMaximumWidth(300)
-
-        address.addWidget(self.recipient_name, 0, 0)
-        address.addWidget(label("수신 메일"), 0, 1)
-        address.addWidget(self.recipient_email, 0, 2)
-        address.addWidget(label("발신"), 0, 3)
-        address.addWidget(self.sender_email, 0, 4)
-        address.setColumnStretch(2, 1)
-        address.setColumnStretch(4, 1)
-        layout.addWidget(address_card)
+        layout.addWidget(person_card(self.recipient_name, (("받는 메일", self.recipient_email, 3),
+                                                           ("보내는 방법", self.sender_email, 2))))
 
         subject_row = QHBoxLayout()
-        subject_row.setSpacing(8)
-        subject_row.addWidget(label("제목"))
+        subject_row.setSpacing(12)
+        subject_row.addWidget(label("제목", "emailSectionTitle"))
         self.subject = QLineEdit("묘목 견적 안내")
         self.subject.setMaxLength(160)
         subject_row.addWidget(self.subject, 1)
-        address.addLayout(subject_row, 1, 0, 1, 5)
+        layout.addLayout(subject_row)
 
         self.attachment_check = None
         if self.attachment_path is not None:
@@ -2930,12 +2867,12 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
         self.message.setMinimumHeight(420)
         layout.addWidget(self.message, 1)
 
-        self.status = DeliveryStatusLog("메일 전송 준비 중", self)
+        self.status = DeliveryStatus("메일 전송 준비 중", self)
         layout.addWidget(self.status)
 
         actions = QHBoxLayout()
         actions.setSpacing(12)
-        self.cancel_button = set_button_tier(button("취소", self.reject), "quiet")
+        self.cancel_button = set_button_tier(button("닫기", self.reject), "quiet")
         self.send_button = QPushButton("메일 전송")
         self.send_button.setObjectName("emailSendPrimary")
         self.send_button.setEnabled(False)
@@ -2945,6 +2882,8 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
         actions.addStretch()
         actions.addWidget(self.send_button)
         self.setup_delivery_recovery(actions, "email")
+        actions.removeWidget(self.check_button)  # 문자 창과 같은 순서: 닫기 … 결과 확인, 전송
+        actions.insertWidget(actions.indexOf(self.send_button), self.check_button)
         layout.addLayout(actions)
         setup_delivery_reading(self, layout)
 

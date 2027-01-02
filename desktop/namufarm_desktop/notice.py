@@ -69,6 +69,9 @@ class CardDialog(QDialog):
             QLabel#noticeTitle{{font-size:{size(21)}px;font-weight:700;}}
             QLabel#noticeLead{{font-size:{size(17)}px;font-weight:700;}}
             QLabel#noticeText{{color:#CBD3D9;}}
+            QLineEdit,QPlainTextEdit,QComboBox,QSpinBox{{background:#15181B;color:#F2F4F3;border:1px solid #66747F;border-radius:10px;padding:0 12px;min-height:{size(44)}px;font-size:{size(17)}px;}}
+            QPlainTextEdit{{padding:8px 10px;}}
+            QLineEdit:focus,QPlainTextEdit:focus,QComboBox:focus,QSpinBox:focus{{border:2px solid #80D5A1;}}
             QPushButton{{min-height:{size(48)}px;padding:0 20px;border-radius:12px;font-size:{size(17)}px;font-weight:700;color:#FFFFFF;
                 border:1px solid #66737F;background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #3E464F,stop:1 #2A2F35);}}
             QPushButton:hover{{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #4A5560,stop:1 #323941);}}
