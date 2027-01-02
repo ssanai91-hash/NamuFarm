@@ -2018,8 +2018,17 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
         self.items.verticalHeader().setMinimumSectionSize(height)
         self.items.verticalHeader().setDefaultSectionSize(height)
         self.items.horizontalHeader().setFixedHeight(44)
-        visible_rows = min(7, max(3, self.items.rowCount()))
+        # 2027-01-02: 묘목은 최대 6줄까지 표가 늘어나고, 7줄부터는 표 안에서만 스크롤한다.
+        # 아래 요청사항 두 칸은 고정 높이로 항상 보이게, 창이 낮으면 보이는 줄 수를 더 줄인다.
+        max_rows = 6
+        viewport = self.workbench_scroll.viewport().height()
+        body = self.workbench_scroll.widget()
+        if viewport > 0 and body is not None:
+            others = body.sizeHint().height() - self.items.height()
+            max_rows = max(3, min(6, (viewport - others - 48) // height))
+        visible_rows = min(max_rows, max(3, self.items.rowCount()))
         self.items.setFixedHeight(44 + visible_rows * height + 4)
+        self.items.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         # An Ignored policy drops the table from the card's size hint, so the Maximum-policy card
         # clipped every row below the header. The height is fixed here, so say so to the layout.
         self.items.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -5227,11 +5236,11 @@ class SellerWindow(MainWindow):
         def dashboard_box(accent, height, radius):
             return (f"QPushButton{{min-height:{height}px;max-height:{height + 40}px;padding:0;text-align:left;"
                     "background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #30363D,stop:1 #22262B);"
-                    f"border:1px solid #3A424B;border-top:4px solid {accent};border-bottom:3px solid #0B0D0F;border-radius:{radius}px;}}"
+                    f"border:1px solid #454E58;border-top:4px solid {accent};border-radius:{radius}px;}}"
                     "QPushButton:hover{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #3A424A,stop:1 #2A2F35);"
-                    f"border-color:{accent};border-bottom-color:#0B0D0F;}}"
-                    f"QPushButton:pressed{{background:#1D2125;border-bottom:1px solid {accent};}}"
-                    f"QPushButton:focus{{border-color:{accent};border-bottom-color:#0B0D0F;}}")
+                    f"border-color:{accent};}}"
+                    "QPushButton:pressed{background:#1D2125;}"
+                    f"QPushButton:focus{{border-color:{accent};}}")
         cards = QHBoxLayout()
         cards.setSpacing(18)
         for key, title, color in (("requests", "신규 견적", "#81B6FF"), ("quotes", "입금 대기", "#F3C377"),
