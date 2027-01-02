@@ -465,7 +465,7 @@ class NurseryPage(QWidget):
             btn.setIcon(concept_icon(word, 24))
             btn.setIconSize(QSize(24, 24))
             btn.setStyleSheet('QPushButton{min-height:40px;font-weight:700;border:1px solid #66747F;border-radius:10px;'
-                              f'background:#202328;}}QPushButton:checked{{background:{background};color:{ink};border:2px solid {ink};}}')
+                              f'background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #3E464F,stop:1 #2A2F35);border-bottom:2px solid #0E1012;}}QPushButton:checked{{background:{background};color:{ink};border:2px solid {ink};}}')
             btn.clicked.connect(lambda checked=False, v=value: self.choose_stock_mode(v))
             mode_group.addButton(btn)
             modes.addWidget(btn, 1)

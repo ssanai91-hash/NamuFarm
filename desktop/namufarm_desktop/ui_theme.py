@@ -17,6 +17,14 @@ TOKENS = {
     "waiting": "#F2D38A", "working-bg": "#362D1E", "new-fg": "#A5C9FA", "new-bg": "#23354C",
     "quote-fg": "#F1CD8D", "quote-bg": "#3B2D1C", "paid-fg": "#9DDFB4", "paid-bg": "#24392D",
     "ready-fg": "#92DDD5", "ready-bg": "#203C3B", "tracking-fg": "#C8B9FC", "tracking-bg": "#342B49",
+    # 2027-01-02 버튼 입체감: 위는 밝고 아래는 어두운 면 + 아래 그림자 테두리, 비활성은 납작하고 흐리게.
+    "btn-face": "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #3E464F,stop:1 #2A2F35)",
+    "btn-face-hover": "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #4A5560,stop:1 #323941)",
+    "btn-face-pressed": "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #1E2126,stop:1 #2A2F35)",
+    "btn-edge-light": "#8794A0", "btn-edge-dark": "#0E1012",
+    "primary-face": "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #3A9367,stop:1 #246444)",
+    "primary-face-hover": "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #45A375,stop:1 #2C7550)",
+    "primary-edge-dark": "#123523", "disabled-bg": "#1C1F23", "disabled-text": "#6A737B",
     "done-fg": "#C7D0D7", "done-bg": "#30363D", "cancel-fg": "#F4A6A0", "cancel-bg": "#41292B",
 }
 
@@ -82,7 +90,7 @@ def _category_css():
     for name, c in CATEGORY.items():
         page = f'QWidget[category="{name}"]'
         rules += [
-            f'{page} QPushButton#filterTab{{border-radius:20px;min-height:40px;padding:0 16px;background:@card@;color:{c["ink"]};border:1px solid {c["line"]};}}',
+            f'{page} QPushButton#filterTab{{border-radius:20px;min-height:40px;padding:0 16px;background:@btn-face@;color:{c["ink"]};border:1px solid {c["line"]};border-bottom:2px solid @btn-edge-dark@;}}',
             f'{page} QPushButton#filterTab:hover{{background:{c["tint"]};}}',
             f'{page} QPushButton#filterTab:checked{{background:{c["solid"]};color:{c["on"]};border-color:{c["solid"]};font-weight:700;}}',
             f'{page} QHeaderView::section{{background:{c["head"]};color:{c["ink"]};}}',
@@ -93,7 +101,7 @@ def _category_css():
     for stage, c in SALES_STAGES.items():
         key = c["key"]
         rules += [
-            f'QPushButton#stageTab[stage="{key}"]{{border-radius:20px;min-height:40px;padding:0 16px;background:@card@;color:{c["ink"]};border:1px solid {c["line"]};}}',
+            f'QPushButton#stageTab[stage="{key}"]{{border-radius:20px;min-height:40px;padding:0 16px;background:@btn-face@;color:{c["ink"]};border:1px solid {c["line"]};border-bottom:2px solid @btn-edge-dark@;}}',
             f'QPushButton#stageTab[stage="{key}"]:checked{{background:{c["solid"]};color:{c["on"]};border-color:{c["solid"]};font-weight:700;}}',
         ]
     return "\n".join(rules)
@@ -205,19 +213,19 @@ QFrame#statusBar[state="working"]{background:@working-bg@;}
 QFrame#statusBar[state="success"] QLabel{color:@primary@;}
 QFrame#errorBanner{background:@cancel-bg@;border:0;border-radius:8px;}
 QFrame#errorBanner QLabel{color:@cancel-fg@;font-size:@small@px;}
-QPushButton{background:@card@;color:@text@;border:1px solid @input-border@;border-radius:8px;min-height:@control-height@px;padding:0 16px;font-size:@body@px;font-weight:600;}
-QPushButton:hover{background:@row-selected@;border-color:@primary@;}
-QPushButton:pressed{background:@border@;}
-QPushButton:focus{border:2px solid @primary@;}
-QPushButton:disabled{background:@table-head@;color:@muted@;border-color:@border@;}
-QPushButton#primary,QPushButton[role="primary"]{background:@primary-fill@;color:@on-primary@;border-color:@primary-fill@;font-size:@action@px;}
-QPushButton#primary:hover,QPushButton[role="primary"]:hover{background:@primary-hover@;}
-QPushButton#primary:focus,QPushButton[role="primary"]:focus{border:2px solid @accent@;}
-QPushButton#primary:pressed,QPushButton[role="primary"]:pressed{background:@primary-pressed@;}
-QPushButton#primary:disabled,QPushButton[role="primary"]:disabled{background:@border@;color:@muted@;border-color:@border@;}
+QPushButton{background:@btn-face@;color:@text@;border:1px solid @input-border@;border-top-color:@btn-edge-light@;border-bottom:2px solid @btn-edge-dark@;border-radius:8px;min-height:@control-height@px;padding:0 16px;font-size:@body@px;font-weight:600;}
+QPushButton:hover{background:@btn-face-hover@;border-color:@primary@;border-bottom-color:@btn-edge-dark@;}
+QPushButton:pressed{background:@btn-face-pressed@;border-top-color:@btn-edge-dark@;border-bottom-color:@input-border@;}
+QPushButton:focus{border:2px solid @primary@;border-bottom-color:@btn-edge-dark@;}
+QPushButton:disabled{background:@disabled-bg@;color:@disabled-text@;border:1px dashed @border@;}
+QPushButton#primary,QPushButton[role="primary"]{background:@primary-face@;color:@on-primary@;border-color:@primary-fill@;border-top-color:#5DB487;border-bottom:2px solid @primary-edge-dark@;font-size:@action@px;}
+QPushButton#primary:hover,QPushButton[role="primary"]:hover{background:@primary-face-hover@;}
+QPushButton#primary:focus,QPushButton[role="primary"]:focus{border:2px solid @accent@;border-bottom-color:@primary-edge-dark@;}
+QPushButton#primary:pressed,QPushButton[role="primary"]:pressed{background:@primary-pressed@;border-top-color:@primary-edge-dark@;border-bottom-color:@primary-fill@;}
+QPushButton#primary:disabled,QPushButton[role="primary"]:disabled{background:@disabled-bg@;color:@disabled-text@;border:1px dashed @border@;}
 QPushButton#danger,QPushButton#requestDelete,QPushButton[role="danger"]{background:transparent;color:@danger@;border:0;}
 QPushButton[role="text"],QPushButton#textAction{background:transparent;color:@primary@;border:0;}
-QPushButton#smsAction,QPushButton#mailAction,QPushButton#pdfAction,QPushButton[role="outline"]{background:@card@;color:@primary@;border:1px solid @primary@;}
+QPushButton#smsAction,QPushButton#mailAction,QPushButton#pdfAction,QPushButton[role="outline"]{background:@btn-face@;color:@primary@;border:1px solid @primary@;border-bottom-width:2px;border-bottom-color:@btn-edge-dark@;}
 QLineEdit,QComboBox,QDateEdit,QDoubleSpinBox,QSpinBox,QPlainTextEdit{background:@card@;border:1px solid @input-border@;border-radius:8px;padding:8px;selection-background-color:@row-selected@;selection-color:@text@;}
 QLineEdit,QComboBox,QDateEdit,QDoubleSpinBox,QSpinBox{min-height:26px;}
 QLineEdit:focus,QComboBox:focus,QPlainTextEdit:focus,QSpinBox:focus,QDoubleSpinBox:focus,QDateEdit:focus{border:2px solid @primary@;}
@@ -288,7 +296,7 @@ QDialog#quoteWorkbench QTableWidget#workbenchItems::item{padding:4px 8px;border-
 QDialog#quoteWorkbench QTableWidget#workbenchItems::item:hover:!selected{background:@table-head@;}
 QDialog#quoteWorkbench #quoteSpeciesEditor QLineEdit{border:1px solid @border@;border-radius:6px;background:@card@;padding:0 6px;min-height:34px;}
 QDialog#quoteWorkbench #quoteSpeciesEditor QLineEdit:focus{border-color:@primary@;}
-QDialog#quoteWorkbench #quoteSpeciesEditor QPushButton{background:@card@;border:1px solid @border@;border-radius:6px;color:@primary@;min-width:36px;max-width:36px;min-height:36px;max-height:36px;padding:0;}
+QDialog#quoteWorkbench #quoteSpeciesEditor QPushButton{background:@btn-face@;border:1px solid @border@;border-radius:6px;color:@primary@;min-width:36px;max-width:36px;min-height:36px;max-height:36px;padding:0;border-bottom-width:2px;border-bottom-color:@btn-edge-dark@;}
 QDialog#quoteWorkbench #quoteSpeciesEditor QPushButton:hover{background:@table-head@;border-color:@primary@;}
 QDialog#quoteWorkbench #unitPriceEditor QPushButton{min-width:40px;max-width:40px;min-height:40px;padding:0;}
 QDialog#quoteWorkbench #unitPriceEditor QLineEdit{min-height:38px;min-width:64px;padding:0 4px;}
@@ -301,9 +309,9 @@ QDialog#quoteWorkbench #workbenchShipping #unitPriceEditor QPushButton{min-width
 QDialog#quoteWorkbench #workbenchShipping #unitPriceEditor QLineEdit{min-width:0;min-height:0;padding:0 4px;}
 QDialog#quoteWorkbench #workbenchOriginalText{background:#202D3D;border:1px solid #293E59;border-radius:10px;padding:6px 8px;font-size:@body@px;}
 QDialog#quoteWorkbench QPushButton[deliveryCompletion="true"]{min-width:180px;max-width:200px;min-height:64px;font-size:@detail@px;font-weight:700;border-radius:14px;}
-QDialog#quoteWorkbench QPushButton#smsAction,QDialog#quoteWorkbench QPushButton#mailAction{min-height:56px;font-size:@action@px;padding:0 8px;background:@card@;color:#A5C9FA;border:2px solid #8DB6F5;border-radius:12px;}
+QDialog#quoteWorkbench QPushButton#smsAction,QDialog#quoteWorkbench QPushButton#mailAction{min-height:56px;font-size:@action@px;padding:0 8px;background:@btn-face@;color:#A5C9FA;border:2px solid #8DB6F5;border-radius:12px;border-bottom-width:2px;border-bottom-color:@btn-edge-dark@;}
 QDialog#quoteWorkbench QPushButton#smsAction:hover,QDialog#quoteWorkbench QPushButton#mailAction:hover{background:#202D3D;}
-QDialog#quoteWorkbench QPushButton#smsAction:disabled,QDialog#quoteWorkbench QPushButton#mailAction:disabled{border:1px solid @border@;color:@muted@;background:@table-head@;}
+QDialog#quoteWorkbench QPushButton#smsAction:disabled,QDialog#quoteWorkbench QPushButton#mailAction:disabled{border:1px dashed @border@;color:@disabled-text@;background:@disabled-bg@;}
 QDialog#quoteWorkbench QLabel#deliveryActionTitle{font-size:@action@px;font-weight:700;color:#A5C9FA;}
 QDialog#quoteWorkbench #workbenchCustomerInput{background:@card@;}
 /* 2026-11-08 A안: 고객=파랑, 판매자 작성=주황, 금액·완료=초록 */
@@ -315,7 +323,7 @@ QDialog#quoteWorkbench QFrame#workbenchPhoneBox{background:#202D3D;border:1px so
 QDialog#quoteWorkbench #workbenchPhoneBox QLabel{background:transparent;border:0;}
 QDialog#quoteWorkbench QLabel#workbenchPhoneCaption{font-size:@small@px;font-weight:700;color:#A5C9FA;}
 QDialog#quoteWorkbench QLabel#workbenchPhone{font-family:Consolas;font-size:@detail@px;font-weight:700;color:@text@;}
-QDialog#quoteWorkbench QPushButton#workbenchPhoneCopy{background:@card@;color:#A5C9FA;border:1px solid #8DB6F5;border-radius:10px;min-height:40px;min-width:84px;padding:0 10px;font-weight:700;}
+QDialog#quoteWorkbench QPushButton#workbenchPhoneCopy{background:@btn-face@;color:#A5C9FA;border:1px solid #8DB6F5;border-radius:10px;min-height:40px;min-width:84px;padding:0 10px;font-weight:700;border-bottom-width:2px;border-bottom-color:@btn-edge-dark@;}
 QDialog#quoteWorkbench QPushButton#workbenchPhoneCopy:hover{background:#293E59;}
 QDialog#quoteWorkbench QFrame#workbenchFormal[requested="true"]{background:#23354C;border-radius:8px;}
 QDialog#quoteWorkbench QFrame#workbenchFormal[requested="true"] QLabel{color:#A5C9FA;font-weight:700;}
@@ -329,7 +337,7 @@ QDialog#quoteWorkbench #workbenchItemsHead QLabel{background:transparent;}
 QDialog#quoteWorkbench #workbenchItemsHead QLabel#workbenchSectionTitle{font-size:@section@px;font-weight:700;color:@w-ink@;}
 QDialog#quoteWorkbench QLabel#workbenchItemsCount{font-size:@body@px;font-weight:700;color:@w-ink@;}
 QDialog#quoteWorkbench #workbenchItemsHead QLabel#deliveryCaption{color:@w-ink@;}
-QDialog#quoteWorkbench QPushButton[role="itemAdd"]{background:@card@;color:@w-ink@;border:1px solid @w-ink@;border-radius:10px;min-height:42px;font-weight:700;}
+QDialog#quoteWorkbench QPushButton[role="itemAdd"]{background:@btn-face@;color:@w-ink@;border:1px solid @w-ink@;border-radius:10px;min-height:42px;font-weight:700;border-bottom-width:2px;border-bottom-color:@btn-edge-dark@;}
 QDialog#quoteWorkbench QPushButton[role="itemAdd"]:hover{background:@w-row@;}
 QDialog#quoteWorkbench QTableWidget#workbenchItems{border:0;border-radius:0;alternate-background-color:@w-row@;}
 QDialog#quoteWorkbench QTableWidget#workbenchItems::item{border-bottom:1px solid @w-rule@;}
@@ -342,16 +350,18 @@ QDialog#quoteWorkbench QFrame#workbenchSellerNote{background:@card@;border:1px s
 QDialog#quoteWorkbench QLabel#workbenchSellerNoteTitle{font-size:@section@px;font-weight:700;color:@w-ink@;}
 QDialog#quoteWorkbench QLabel#workbenchSellerBadge{font-size:@small@px;font-weight:700;color:@w-ink@;background:@w-tint@;border-radius:6px;padding:2px 8px;}
 QDialog#quoteWorkbench QFrame#workbenchFooter{background:@card@;border:0;border-top:1px solid @border@;}
-QDialog#quoteWorkbench QPushButton#workbenchCloseText{background:@card@;color:@muted@;border:1px solid @input-border@;border-radius:10px;min-width:80px;padding:0 16px;font-size:@action@px;}
+QDialog#quoteWorkbench QPushButton#workbenchCloseText{background:@btn-face@;color:#CFD6DC;border:1px solid @input-border@;border-radius:10px;min-width:80px;padding:0 16px;font-size:@action@px;border-bottom-width:2px;border-bottom-color:@btn-edge-dark@;}
 QDialog#quoteWorkbench QPushButton#workbenchCloseText:hover{color:@text@;background:@table-head@;}
-QDialog#quoteWorkbench #workbenchFooter QPushButton[footerSecondary="true"]{background:@card@;color:@text@;border:1px solid @input-border@;border-radius:8px;min-width:0;min-height:0;padding:0 12px;font-size:@body@px;}
-QDialog#quoteWorkbench #workbenchFooter QPushButton[footerSecondary="true"]:hover{background:@table-head@;border-color:@primary@;}
+QDialog#quoteWorkbench #workbenchFooter QPushButton[footerSecondary="true"]{background:@btn-face@;color:@text@;border:1px solid @input-border@;border-radius:8px;min-width:0;min-height:0;padding:0 12px;font-size:@body@px;border-bottom-width:2px;border-bottom-color:@btn-edge-dark@;}
+QDialog#quoteWorkbench #workbenchFooter QPushButton[footerSecondary="true"]:hover{background:@btn-face-hover@;border-color:@primary@;border-bottom-color:@btn-edge-dark@;}
 QDialog#quoteWorkbench QFrame#workbenchFooterRule{background:@border@;border:0;}
 QDialog#quoteWorkbench QLabel#workbenchAmountDetail{font-size:@small@px;color:@muted@;}
 QDialog#quoteWorkbench QLabel#workbenchStepSend{font-size:@small@px;font-weight:700;color:#A5C9FA;}
 QDialog#quoteWorkbench QLabel#workbenchStepDone{font-size:@small@px;font-weight:700;color:#9DDFB4;}
 QDialog#quoteWorkbench QLabel#workbenchStepArrow{font-size:@title@px;color:@input-border@;padding-bottom:14px;}
 QDialog#quoteWorkbench QLabel#workbenchCompletionHint{font-size:@small@px;color:@muted@;}
+/* 비활성 버튼은 납작·점선·흐린 글씨로 활성 버튼과 구분 */
+QDialog#quoteWorkbench QPushButton:disabled,QDialog#quoteWorkbench QPushButton#workbenchPhoneCopy:disabled,QDialog#quoteWorkbench QPushButton[role="itemAdd"]:disabled,QDialog#quoteWorkbench QPushButton#workbenchCloseText:disabled,QDialog#quoteWorkbench QPushButton#pdfAction:disabled,QDialog#quoteWorkbench QPushButton#pdfAction[documentGenerate="true"]:disabled,QDialog#quoteWorkbench #quoteSpeciesEditor QPushButton:disabled,QDialog#quoteWorkbench #workbenchFooter QPushButton[footerSecondary="true"]:disabled,QDialog#quoteWorkbench QPushButton#primary:disabled,QDialog#quoteWorkbench QPushButton[role="primary"]:disabled{background:@disabled-bg@;color:@disabled-text@;border:1px dashed @border@;}
 """
     for key, value in WORK_PALETTES[category].items():
         css = css.replace("@w-" + key + "@", value)
@@ -373,9 +383,12 @@ def _work_window_css():
            "QFrame#workWindowHeader QLabel{background:transparent;border:0;color:@text@;}",
            "QFrame#workWindowHeader QLabel#workWindowChip{font-size:@section@px;font-weight:700;border-radius:8px;padding:4px 12px;}",
            "QFrame#workWindowHeader QLabel#workWindowSubtitle{font-size:@small@px;color:#CFE3D8;}",
-           "QPushButton[tier=\"quiet\"]{background:@card@;color:@muted@;border:1px solid @input-border@;border-radius:10px;min-width:80px;min-height:44px;padding:0 16px;}",
+           "QPushButton[tier=\"quiet\"]{background:@btn-face@;color:#CFD6DC;border:1px solid @input-border@;border-radius:10px;min-width:80px;min-height:44px;padding:0 16px;border-bottom-width:2px;border-bottom-color:@btn-edge-dark@;}",
            "QPushButton[tier=\"quiet\"]:hover{background:@table-head@;color:@text@;}",
-           "QPushButton[tier=\"main\"]{min-height:52px;min-width:150px;font-size:@action@px;font-weight:700;border-radius:12px;}"]
+           "QPushButton[tier=\"main\"]{min-height:52px;min-width:150px;font-size:@action@px;font-weight:700;border-radius:12px;}",
+           "QPushButton[tier=\"quiet\"]:disabled,QPushButton#filterTab:disabled,QPushButton#stageTab:disabled,"
+           "QPushButton#smsAction:disabled,QPushButton#mailAction:disabled,QPushButton#pdfAction:disabled,QPushButton[role=\"outline\"]:disabled"
+           "{background:@disabled-bg@;color:@disabled-text@;border:1px dashed @border@;}"]
     for key, (solid, on) in WORK_WINDOW_ACCENTS.items():
         css.append(f'QFrame#workWindowHeader[category="{key}"]{{border-bottom-color:{solid};}}')
         css.append(f'QFrame#workWindowHeader QLabel#workWindowChip[category="{key}"]{{background:{solid};color:{on};}}')
