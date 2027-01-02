@@ -122,6 +122,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         text: root.title
+                        textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: "#F2F4F3"
                         font.family: root.fontFamily
@@ -195,6 +196,7 @@ Item {
                         Text {
                             width: body.width - 30
                             text: modelData
+                            textFormat: Text.PlainText
                             elide: Text.ElideRight
                             color: parent.current ? "#F2F4F3" : "#9AA6AF"
                             font.family: root.fontFamily
@@ -217,6 +219,7 @@ Item {
                     x: 12; y: 10
                     width: parent.width - 24
                     text: root.message
+                    textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
                     maximumLineCount: 4
                     elide: Text.ElideRight
@@ -229,7 +232,7 @@ Item {
             Text {
                 width: body.width
                 visible: root.phase === "working"
-                text: "다른 화면을 계속 쓰셔도 됩니다. 결과가 나오기 전 같은 버튼을 다시 누르지 마세요."
+                text: "처리하는 동안 화면의 버튼은 잠시 꺼집니다. 끝나면 자동으로 다시 켜집니다."
                 wrapMode: Text.WordWrap
                 color: "#6F7B84"
                 font.family: root.fontFamily

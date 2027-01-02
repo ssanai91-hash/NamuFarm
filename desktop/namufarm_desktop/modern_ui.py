@@ -1,4 +1,4 @@
-"""V2 QML 시범 화면(업무현황·진행 알림). 표시 전용이며 저장·서버·발송 로직은 호출하지 않는다.
+"""V2 QML 시범 화면(업무현황·견적요청·진행 알림). 표시 전용이며 저장·서버·발송 로직은 호출하지 않는다.
 
 - 값은 기존 위젯 화면의 집계 결과를 그대로 받아 보여 준다.
 - QML을 불러오지 못하면 None을 돌려주고, 호출 쪽은 기존 화면을 계속 쓴다.
@@ -8,18 +8,24 @@ from time import monotonic, time
 
 from PySide6.QtCore import QObject, QUrl, Qt, Slot, QTimer, QEvent
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QWidget, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout
 
 QML_DIR = Path(__file__).resolve().parent / "qml"
 
 try:  # QtQuick 부품이 없는 배포본에서도 기존 화면은 그대로 동작해야 한다.
+    from PySide6 import QtQml, QtQuick  # noqa: F401 - 배포본에 Qt Quick 부품이 포함되도록 명시
     from PySide6.QtQuickWidgets import QQuickWidget
 except Exception:  # pragma: no cover - 환경에 따라 다름
     QQuickWidget = None
 
 
 def qml_available():
-    return QQuickWidget is not None and (QML_DIR / "Dashboard.qml").is_file()
+    return QQuickWidget is not None and all((QML_DIR / name).is_file() for name in ("Dashboard.qml", "Requests.qml"))
+
+
+def use_software_rendering():
+    """그래픽 드라이버 오류가 있던 PC용. 첫 QML 화면을 만들기 전에만 효과가 있다."""
+    QtQuick.QQuickWindow.setGraphicsApi(QtQuick.QSGRendererInterface.GraphicsApi.Software)
 
 
 def _load(widget, name, mode=None):
@@ -39,15 +45,16 @@ class DashboardBridge(QObject):
 
     @Slot(str)
     def activate(self, key):
-        self._open_item(key)
+        QTimer.singleShot(0, lambda: self._open_item(key))
 
     @Slot()
     def manualQuote(self):
-        self._manual_quote()
+        # 작성 창(모달)은 QML 클릭 처리가 끝난 뒤에 연다.
+        QTimer.singleShot(0, self._manual_quote)
 
     @Slot()
     def shipping(self):
-        self._shipping()
+        QTimer.singleShot(0, self._shipping)
 
 
 CARD_STYLE = {
@@ -101,8 +108,98 @@ class ModernDashboard(QWidget):
             self.root.setProperty(name, value)
 
 
+REPLY_CHANNELS = {"sms": "문자", "email": "메일", "both": "문자 · 메일"}
+
+
+def request_list_row(row, drafting, phone_text, date_text):
+    """목록 한 줄의 표시 글자만 만든다. 원본 row는 바꾸지 않는다."""
+    person = row["personal"]
+    items = person.get("items", [])
+    name = person.get("customerName") or "이름 없음"
+    quantity = sum(item.get("quantity") or 0 for item in items)
+    return {"id": row["requestId"], "name": name, "initial": name[:1],
+            "receipt": row.get("receiptNumber") or "접수번호 없음", "time": date_text(row.get("createdAt")),
+            "phone": phone_text(person.get("customerPhone")) or "연락처 없음", "region": person.get("region") or "지역 미입력",
+            "items": ", ".join(f"{item.get('species') or '—'} {item.get('quantity') or 0:,}주" for item in items) or "—",
+            "total": f"{len(items):,}종 · 합계 {quantity:,}주",
+            "formal": bool(person.get("formalQuoteRequested")), "draft": bool(drafting)}
+
+
+def request_detail_data(row, drafting, phone_text, date_text):
+    summary = request_list_row(row, drafting, phone_text, date_text)
+    person = row["personal"]
+    items = person.get("items", [])
+    channel = person.get("replyChannel")
+    return {"name": summary["name"], "initial": summary["initial"], "draft": summary["draft"],
+            "phone": phone_text(person.get("customerPhone")), "reference": summary["receipt"] + "  ·  " + summary["time"],
+            "info": [["지역", person.get("region") or "—", False],
+                     ["받는 방법", REPLY_CHANNELS.get(channel, channel or "—"), False],
+                     ["이메일", person.get("customerEmail") or "—", False],
+                     ["공식견적서", "PDF 견적서 요청" if summary["formal"] else "요청 없음", summary["formal"]]],
+            "kinds": f"{len(items):,}종",
+            "items": [{"species": item.get("species") or "—", "spec": item.get("specification") or "규격 미입력",
+                       "quantity": f"{item.get('quantity') or 0:,}주"} for item in items],
+            "total": f"{sum(item.get('quantity') or 0 for item in items):,}주", "message": person.get("message") or ""}
+
+
+class RequestsBridge(QObject):
+    """QML → 기존 목록 선택·버튼. 항상 요청 ID로 찾아 다른 줄이 처리되지 않게 한다."""
+    def __init__(self, select, open_request, delete, parent=None):
+        super().__init__(parent)
+        self._select, self._open, self._delete = select, open_request, delete
+        self.phone = ""
+
+    def _run(self, identifier, action):
+        # 그 사이 목록이 갱신되어 요청이 사라졌으면 아무것도 하지 않는다.
+        if identifier and self._select(identifier):
+            action()
+
+    @Slot(str)
+    def select(self, identifier):
+        QTimer.singleShot(0, lambda: self._select(identifier))
+
+    @Slot(str)
+    def open(self, identifier):
+        QTimer.singleShot(0, lambda: self._run(identifier, self._open))
+
+    @Slot(str)
+    def remove(self, identifier):
+        QTimer.singleShot(0, lambda: self._run(identifier, self._delete))
+
+    @Slot()
+    def copyPhone(self):
+        QApplication.clipboard().setText(self.phone)
+
+
+class ModernRequests(QWidget):
+    def __init__(self, select, open_request, delete, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.view = QQuickWidget(self)
+        self.view.setClearColor(QColor("#15171A"))
+        self.view.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.bridge = RequestsBridge(select, open_request, delete, self)
+        self.view.rootContext().setContextProperty("namufarm", self.bridge)
+        self.root = _load(self.view, "Requests.qml")
+        self._shown = {}
+        layout.addWidget(self.view)
+        self.setFocusProxy(self.view)
+
+    def update_values(self, **values):
+        """바뀐 값만 넘겨 보던 위치·글자 선택이 갱신마다 초기화되지 않게 한다."""
+        self.bridge.phone = (values.get("detail") or {}).get("phone", "")
+        for name, value in values.items():
+            if name not in self._shown or self._shown[name] != value:
+                self._shown[name] = value
+                self.root.setProperty(name, value)
+
+    def detail_inset(self):
+        return int(self.root.property("detailWidth") or 0) + 12
+
+
 class ProgressToast(QQuickWidget if QQuickWidget is not None else QWidget):
-    """창 오른쪽 아래에 떠 있는 진행 알림. 작업을 막지 않고, 닫아도 작업을 취소하지 않는다."""
+    """창 오른쪽 아래에 떠 있는 진행 알림. 표시만 하며 작업을 취소하지 않는다."""
     MARGIN_RIGHT, MARGIN_BOTTOM = 20, 52
 
     def __init__(self, host):
@@ -126,7 +223,9 @@ class ProgressToast(QQuickWidget if QQuickWidget is not None else QWidget):
         width = int(self.root.width())
         height = int(self.root.height() or 120)
         self.resize(width, height)
-        self.move(self.host.width() - width - self.MARGIN_RIGHT, self.host.height() - height - self.MARGIN_BOTTOM)
+        # 견적요청 화면에서는 오른쪽 아래 '견적 작성하기' 버튼을 가리지 않게 목록 쪽으로 옮긴다.
+        inset = self.host.progress_toast_inset() if hasattr(self.host, "progress_toast_inset") else 0
+        self.move(self.host.width() - width - self.MARGIN_RIGHT - inset, self.host.height() - height - self.MARGIN_BOTTOM)
         self.raise_()
 
     def start(self, title, large=False):

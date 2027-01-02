@@ -4440,6 +4440,10 @@ class SellerWindow(MainWindow):
         self.modern_ui_check.setChecked(self.ui_settings.value("ui/modernUi", True, type=bool))
         self.modern_ui_check.toggled.connect(self.apply_modern_ui)
         self.progress_toast = None
+        if self.ui_settings.value("ui/softwareRender", False, type=bool):
+            from .modern_ui import qml_available, use_software_rendering
+            if qml_available():
+                use_software_rendering()
         for widget in self.findChildren(type(self.request_table)):
             polish_table(widget)
         self.apply_design_scale(self.large_font_check.isChecked())
@@ -4714,6 +4718,8 @@ class SellerWindow(MainWindow):
         self.request_filter_summary.hide()
         layout.insertWidget(position, self.request_filter_summary)
         layout.insertWidget(position + 1, self.request_splitter, 1)
+        self.request_page_layout = layout  # V2 QML 목록은 이 자리에 나란히 두고 하나만 보인다.
+        self.modern_requests = None
         layout.removeItem(self.request_actions)
         self.request_actions_box = QWidget(self)
         self.request_actions_box.setLayout(self.request_actions)
@@ -4752,6 +4758,7 @@ class SellerWindow(MainWindow):
         if not selected:
             self.request_detail_primary.setText("견적 작성하기 →")
             self.request_detail.show_request(None)
+            self.sync_modern_requests()
             return
         row = self.request_rows[index]
         recovery = (self.data.get("quoteRecovery") or {}).get("draft") or {}
@@ -4759,6 +4766,44 @@ class SellerWindow(MainWindow):
             draft.get("sourceRequestId") == row["requestId"] for draft in self.data.get("drafts", []))
         self.request_detail_primary.setText("이어서 작성 →" if has_draft else "견적 작성하기 →")
         self.request_detail.show_request(row)
+        self.sync_modern_requests()
+
+    def select_request_id(self, identifier):
+        """새 화면의 선택을 기존 목록에 반영한다. 목록에 없으면 False."""
+        index = next((i for i, row in enumerate(self.request_rows) if row["requestId"] == identifier), None)
+        if index is None:
+            return False
+        if self.request_table.currentRow() != index or not self.request_table.item(index, 0).isSelected():
+            self.request_table.selectRow(index)
+        return True
+
+    def sync_modern_requests(self):
+        view = getattr(self, "modern_requests", None)
+        if view is None or not self.modern_ui_check.isChecked():
+            return
+        from .modern_ui import request_detail_data, request_list_row
+        try:
+            drafting = {draft.get("sourceRequestId") for draft in self.data.get("drafts", [])}
+            drafting.add(((self.data.get("quoteRecovery") or {}).get("draft") or {}).get("sourceRequestId"))
+            index = self.request_table.currentRow()
+            row = self.request_rows[index] if 0 <= index < len(self.request_rows) else None
+            searching = bool(self.request_search.text().strip())
+            view.update_values(
+                rows=[request_list_row(item, item["requestId"] in drafting, phone_text, date_text) for item in self.request_rows],
+                selectedId=row["requestId"] if row else "",
+                detail=request_detail_data(row, row["requestId"] in drafting, phone_text, date_text) if row else None,
+                emptyTitle="검색 결과가 없습니다" if searching else "새 견적요청이 없습니다",
+                emptyHint="검색어를 지우거나 견적 가져오기를 확인하세요." if searching else "견적 가져오기(F5)로 최신 요청을 확인하세요.",
+                openEnabled=self.request_detail_primary.isEnabled(), deleteEnabled=self.request_detail_delete.isEnabled(),
+                busy=self.task is not None, large=bool(QApplication.instance().property("namufarmLargeFont")))
+        except Exception as error:  # 표시 실패가 업무를 막지 않도록 기존 목록으로 돌아간다.
+            self.message.setText("새 화면 표시 오류로 기존 화면을 사용합니다 · " + str(error)[:160])
+            view.hide()
+            self.request_splitter.show()
+
+    def progress_toast_inset(self):
+        view = getattr(self, "modern_requests", None)
+        return view.detail_inset() if view is not None and view.isVisible() else 0
 
     def update_sidebar_clock(self):
         current = datetime.now(SEOUL)
@@ -5424,16 +5469,24 @@ class SellerWindow(MainWindow):
         """V2 QML 화면 켜기/끄기. 불러오기 실패 시 기존 화면으로 돌아가고 설정을 끈다."""
         enabled = bool(enabled)
         self.ui_settings.setValue("ui/modernUi", enabled)
-        if enabled and self.modern_dashboard is None:
-            from .modern_ui import ModernDashboard, qml_available
+        if enabled and (self.modern_dashboard is None or self.modern_requests is None):
+            from .modern_ui import ModernDashboard, ModernRequests, qml_available
             try:
                 if not qml_available():
                     raise RuntimeError("QML 화면 부품이 설치되어 있지 않습니다.")
-                self.modern_dashboard = ModernDashboard(self.open_dashboard_item, self.new_manual_quote,
-                                                        self.open_dashboard_shipping, self)
-                self.dashboard_stack.addWidget(self.modern_dashboard)
+                if self.modern_dashboard is None:
+                    self.modern_dashboard = ModernDashboard(self.open_dashboard_item, self.new_manual_quote,
+                                                            self.open_dashboard_shipping, self)
+                    self.modern_dashboard.view.sceneGraphError.connect(self.modern_graphics_failed)
+                    self.dashboard_stack.addWidget(self.modern_dashboard)
+                # 열기·삭제는 기존 버튼을 눌러 활성 조건과 삭제 확인창을 그대로 거친다.
+                self.modern_requests = ModernRequests(self.select_request_id, self.request_quote_button.click,
+                                                      self.delete_button.click, self)
+                self.modern_requests.view.sceneGraphError.connect(self.modern_graphics_failed)
+                self.request_page_layout.insertWidget(
+                    self.request_page_layout.indexOf(self.request_splitter) + 1, self.modern_requests, 1)
             except Exception as error:
-                self.modern_dashboard = None
+                self.modern_requests = None
                 self.message.setText("새 화면을 불러오지 못해 기존 화면을 사용합니다 · " + str(error)[:160])
                 self.modern_ui_check.blockSignals(True)
                 self.modern_ui_check.setChecked(False)
@@ -5442,9 +5495,25 @@ class SellerWindow(MainWindow):
                 enabled = False
         if self.modern_dashboard is not None:
             self.dashboard_stack.setCurrentWidget(self.modern_dashboard if enabled else self.dashboard_stack.widget(0))
+        if self.modern_requests is not None:
+            self.request_splitter.setVisible(not enabled)
+            self.modern_requests.setVisible(enabled)
         if not enabled and self.progress_toast:
             self.progress_toast.dismiss()
         self.refresh_dashboard()
+        self.sync_modern_requests()
+
+    def modern_graphics_failed(self, _error, detail):
+        """그래픽 초기화 실패: 지금은 기존 화면, 다음 실행은 소프트웨어 그리기로 자동 재시도(한 번)."""
+        retry = not self.ui_settings.value("ui/softwareRender", False, type=bool)
+        self.ui_settings.setValue("ui/softwareRender", True)
+        def fall_back():
+            self.modern_ui_check.setChecked(False)
+            if retry:
+                self.ui_settings.setValue("ui/modernUi", True)
+            self.message.setText("그래픽 오류로 기존 화면을 사용합니다" + (" · 다음 실행 때 호환 모드로 다시 시도합니다" if retry else "")
+                                 + " · " + str(detail)[:120])
+        QTimer.singleShot(0, fall_back)
 
     def sync_modern_dashboard(self, alert=False):
         if getattr(self, "modern_dashboard", None) is None or self.dashboard_stack.currentWidget() is not self.modern_dashboard:
@@ -5663,7 +5732,7 @@ class SellerWindow(MainWindow):
                                   read_scope + (" 실패" if error else " 일부 확인 필요" if sync_errors or copy_error else " 완료"))
         self.refresh_storage_status()
         toast = getattr(task, "progress_toast", None)
-        if toast is not None:
+        if toast is not None and getattr(self.task, "progress_toast", None) is None:  # 이어진 새 작업의 알림은 건드리지 않음
             toast.finish(self.server_log_frame.property("state") != "error",
                          getattr(self.message, "details", self.message.text()))
 
