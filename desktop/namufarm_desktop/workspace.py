@@ -4172,6 +4172,7 @@ class ShippingExportDialog(QDialog):
 
 class SellerWindow(MainWindow):
     PAGE_REQUESTS, PAGE_QUOTES, PAGE_SALES, PAGE_SHIPPING, PAGE_REPORTS, PAGE_FARMS, PAGE_SPECIES, PAGE_INQUIRIES, PAGE_SETTINGS, PAGE_HOME = range(10)
+    MODERN_OWN_ACTION = (PAGE_SHIPPING, PAGE_INQUIRIES, PAGE_SETTINGS)  # 새 화면 안에 같은 버튼이 있는 화면
     PAGES = (("견적요청", "INBOX"), ("견적 작업대", "QUOTATIONS"),
              ("판매관리", "ORDERS"), ("배송 · 송장", "FULFILLMENT"), ("매출", "REPORTS"),
              ("농원관리", "FARMS"), ("묘목관리", "SPECIES"), ("고객문의", "INQUIRIES"), ("연결 · 설정", "SETTINGS"), ("업무현황", "HOME"))
@@ -4814,7 +4815,7 @@ class SellerWindow(MainWindow):
     def modern_list_active(self, kind):
         return kind in self.modern_lists and self.modern_lists_on
 
-    def sync_modern_lists(self):
+    def sync_modern_lists(self, *_):
         if not getattr(self, "modern_lists_on", False):
             return
         large = bool(QApplication.instance().property("namufarmLargeFont"))
@@ -4832,7 +4833,7 @@ class SellerWindow(MainWindow):
         for view in self.modern_lists.values():
             view.set_active(self.modern_lists_on)
         if self.modern_lists and hasattr(self, "page_action_widgets"):
-            for page in (self.PAGE_SHIPPING, self.PAGE_INQUIRIES):
+            for page in self.MODERN_OWN_ACTION:
                 self.page_action_widgets[page].setVisible(not self.modern_lists_on and self.stack.currentIndex() == page)
 
     def update_sidebar_clock(self):
@@ -5305,7 +5306,7 @@ class SellerWindow(MainWindow):
         if hasattr(self, "page_action_widgets"):
             for page, widget in self.page_action_widgets.items():
                 # 새 화면 안에 같은 버튼이 있으면 머리글에서는 숨긴다.
-                widget.setVisible(index == page and not (self.modern_lists_on and page in (self.PAGE_SHIPPING, self.PAGE_INQUIRIES)))
+                widget.setVisible(index == page and not (self.modern_lists_on and page in self.MODERN_OWN_ACTION))
             self.report_shipping_history.setVisible(index == self.PAGE_REPORTS)
         if hasattr(self, "manual_quote_button"):
             self.manual_quote_button.setVisible(index == self.PAGE_REQUESTS)
@@ -5533,15 +5534,17 @@ class SellerWindow(MainWindow):
                          "species": ModernList(NurseryListAdapter(self, self.species_page), self)}
                 from .modern_shipping import ModernShipping
                 from .modern_report import ModernReport
+                from .modern_settings import ModernSettings
                 from .modern_stock import ModernStock
                 views["shipping"], views["stock"] = ModernShipping(self), ModernStock(self)
-                views["report"] = ModernReport(self)
+                views["report"], views["settings"] = ModernReport(self), ModernSettings(self)
                 for kind, page_layout, anchor in (("shipping", self.shipping_page_layout, self.shipping_table),
                                                   ("inquiry", self.inquiries_page.layout(), self.inquiries_page.table),
                                                   ("farms", self.farms_page.layout(), self.farms_page.table),
                                                   ("species", self.species_page.species_layout, self.species_page.table),
                                                   ("stock", self.species_page.stock_layout, self.species_page.stock_classic),
                                                   ("report", self.report_page_layout, self.report_table),
+                                                  ("settings", self.connection_page_layout, self.connection_scroll),
                                                   ("draft", self.draft_page_layout, self.draft_table),
                                                   ("sale", self.sale_page_layout, self.sale_splitter)):
                     views[kind].view.sceneGraphError.connect(self.modern_graphics_failed)

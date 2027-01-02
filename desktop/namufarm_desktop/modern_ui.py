@@ -21,7 +21,7 @@ except Exception:  # pragma: no cover - 환경에 따라 다름
 
 def qml_available():
     return QQuickWidget is not None and all((QML_DIR / name).is_file() for name in ("Dashboard.qml", "Requests.qml", "Workbench.qml", "ListPage.qml",
-                                                                            "Order.qml", "Shipping.qml", "Stock.qml", "Report.qml"))
+                                                                            "Order.qml", "Shipping.qml", "Stock.qml", "Report.qml", "Settings.qml"))
 
 
 def use_software_rendering():
