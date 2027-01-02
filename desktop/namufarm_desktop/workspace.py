@@ -4339,18 +4339,18 @@ class SellerWindow(MainWindow):
         self.phone_connection_button.setObjectName("syncSecondary")
         header.addWidget(self.phone_connection_button)
         self.phone_monitor = PhoneMonitor(self, self.phone_connection_button)
-        self.sync_button.setText("견적 가져오기 F5")
+        self.sync_button.setText("새 견적 확인 (F5)")
         self.sync_button.setObjectName("syncSecondary")
-        self.sync_button.setToolTip("견적요청·확정견적만 서버 원본으로 갱신합니다. 판매·문의·관리자료는 전체 동기화를 이용하세요. · F5")
-        self.sync_button.setAccessibleName("견적 가져오기 · F5 · 견적요청과 확정견적만 갱신")
+        self.sync_button.setToolTip("견적요청·확정견적만 서버 원본으로 갱신합니다. 판매·문의·관리자료는 모든 자료 받기를 이용하세요. · F5")
+        self.sync_button.setAccessibleName("새 견적 확인 · F5 · 견적요청과 확정견적만 갱신")
         set_button_icon(self.sync_button, "refresh")
         self.transfer_buttons = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.transfer_buttons.setSpacing(8)
         self.transfer_buttons.addWidget(self.sync_button)
-        self.full_sync_button = button("전체 동기화", self.full_sync)
+        self.full_sync_button = button("모든 자료 받기", self.full_sync)
         self.full_sync_button.setObjectName("syncSecondary")
         self.full_sync_button.setToolTip("견적·판매·고객문의·농원·묘목·재고의 서버 최신 자료를 PC에 반영합니다. 미반영 PC 수정은 복구 기록에 보관합니다.")
-        self.full_sync_button.setAccessibleName("전체 동기화 · 서버 원본을 PC에 반영")
+        self.full_sync_button.setAccessibleName("모든 자료 받기 · 서버 원본을 PC에 반영")
         set_button_icon(self.full_sync_button, "refresh")
         self.transfer_buttons.addWidget(self.full_sync_button)
         header.addLayout(self.transfer_buttons)
@@ -4515,8 +4515,8 @@ class SellerWindow(MainWindow):
             page.sync_button.setToolTip("농원·묘목·재고의 서버 최신 자료를 PC에 반영합니다.")
         self.inquiries_page.load.setObjectName("secondary")
         self.inquiries_page.load.setText("고객문의 가져오기")
-        self.connect_button.setText("서버 연결 · 견적 가져오기")
-        self.connect_button.setToolTip("PC 연결을 확인하고 견적요청·확정견적을 받습니다. 전체 자료는 전체 동기화를 이용하세요.")
+        self.connect_button.setText("서버 연결 · 새 견적 확인")
+        self.connect_button.setToolTip("PC 연결을 확인하고 견적요청·확정견적을 받습니다. 전체 자료는 모든 자료 받기를 이용하세요.")
         for search in (self.draft_search, self.sale_search, self.shipping_search, self.completed_page.search,
                        self.farms_page.search, self.species_page.search, self.inquiries_page.search):
             search.setMinimumWidth(180)
@@ -4843,7 +4843,7 @@ class SellerWindow(MainWindow):
                 selectedId=row["requestId"] if row else "",
                 detail=request_detail_data(row, row["requestId"] in drafting, phone_text, date_text) if row else None,
                 emptyTitle="검색 결과가 없습니다" if searching else "새 견적요청이 없습니다",
-                emptyHint="검색어를 지우거나 F5로 견적을 가져와 확인하세요." if searching else "F5 또는 업무현황의 견적 가져오기로 최신 요청을 확인하세요.",
+                emptyHint="검색어를 지우거나 F5로 견적을 가져와 확인하세요." if searching else "F5 또는 업무현황의 새 견적 확인으로 최신 요청을 확인하세요.",
                 openEnabled=self.request_detail_primary.isEnabled(), deleteEnabled=bool(self.manager and not self.task and self.data.get("paired") and not getattr(self, "demo_mode", False)),
                 busy=self.task is not None, large=bool(QApplication.instance().property("namufarmLargeFont")))
         except Exception as error:  # 표시 실패가 업무를 막지 않도록 기존 목록으로 돌아간다.
@@ -4885,14 +4885,15 @@ class SellerWindow(MainWindow):
         self.sidebar_date.setText(f"{current:%Y.%m.%d} ({weekday})")
         self.sidebar_time.setText(current.strftime("%H:%M:%S"))
 
-    def set_page_count(self, index, count):
+    def set_page_count(self, index, count, badge=None):
+        """count: 지금 보이는 건수(화면 제목). badge: 검색·필터와 무관한 메뉴 숫자(없으면 count와 같다)."""
         self.page_counts[index] = count
         if hasattr(self, "nav_badges") and index in self.nav_badges:
             if index == self.PAGE_REQUESTS:
                 # The sidebar counts all pending requests, independent of list filters.
                 self.update_request_badge()
             else:
-                self.nav_badges[index].setText(str(count))
+                self.nav_badges[index].setText(str(count if badge is None else badge))
         if hasattr(self, "stack") and self.stack.currentIndex() == index:
             self.update_page_title(index)
 
@@ -5356,7 +5357,7 @@ class SellerWindow(MainWindow):
             self.completed_page.refresh()
         self.update_page_title(index)
         if hasattr(self, "full_sync_button"):
-            # 2027-01-02 요청: 휴대폰 연결·가져오기·전체 동기화 버튼은 업무현황에만 둔다(F5는 어느 화면에서나 동작).
+            # 2027-01-02 요청: 휴대폰 연결·새 견적 확인·모든 자료 받기 버튼은 업무현황에만 둔다(F5는 어느 화면에서나 동작).
             for widget in (self.phone_connection_button, self.sync_button, self.full_sync_button):
                 widget.setVisible(index == self.PAGE_HOME)
         if hasattr(self, "page_action_widgets"):
@@ -5846,7 +5847,7 @@ class SellerWindow(MainWindow):
         title = getattr(task, "operation_title", "")
         server_transfer = any(token in title for token in (
             "동기화", "서버 연결", "판매자료를 서버에 올리는", "서버 판매자료를 합치는",
-            "서버 최신 자료를 PC", "서버 판매자료를 PC", "서버에서 농원", "견적 가져오기"))
+            "서버 최신 자료를 PC", "서버 판매자료를 PC", "서버에서 농원", "새 견적 확인", "모든 자료 받기"))
         sync_errors = value.get("syncErrors", []) if isinstance(value, dict) else []
         if server_transfer:
             self._last_storage_transfer_error = str(error or " / ".join(sync_errors))
@@ -5937,8 +5938,8 @@ class SellerWindow(MainWindow):
             self.status_auto.setText("자동 가져오기 켜짐" if self.auto_check.isChecked() else "자동 가져오기 꺼짐")
         self.storage_status.setText(text)
         self.storage_status.setToolTip(
-            "서버가 원본입니다. 업무현황의 견적 가져오기(F5)는 견적요청·확정견적만 갱신합니다. "
-            "전체 동기화는 견적·판매·문의·농원·묘목·재고를 서버에서 받습니다. "
+            "서버가 원본입니다. 업무현황의 새 견적 확인(F5)은 견적요청·확정견적만 갱신합니다. "
+            "모든 자료 받기는 견적·판매·문의·농원·묘목·재고를 서버에서 받습니다. "
             "판매는 로컬 DB에서 관리하고 저장한 변경은 즉시 서버 전송을 시도합니다. "
             "‘엑셀 파일 저장’은 파일 내보내기이며 서버에 전송하지 않습니다.\n" +
             (self._last_storage_transfer_error or self.data.get("copyError", "")))
@@ -6511,12 +6512,13 @@ class SellerWindow(MainWindow):
         typed_tracking = self.tracking_input.text() if len(previous) == 1 else None
         query = self.shipping_search.text().strip().casefold()
         phone_query = query.replace("-", "").replace(" ", "")
-        rows = []
+        rows, waiting = [], 0
         for row in self.data["sales"]:
             meta = row["metadata"]
             order = row["private"]["order"]
             if meta["status"] != "입금확인" or not shipping_prepared(order):
                 continue
+            waiting += 1
             searchable = f"{sale_number(row)} {meta['orderNumber']} {order}".casefold()
             if query not in searchable and not (phone_query.isdigit() and phone_query in
                     order.get("customerPhone", "").replace("-", "").replace(" ", "")):
@@ -6531,7 +6533,7 @@ class SellerWindow(MainWindow):
         self.shipping_more.setVisible(self._list_has_more["shipping"] and not self.modern_list_active("shipping"))
         self.shipping_filter_summary.setText(
             f"총 {matched_count:,}건 · 표시 {len(rows):,}건 · {self.shipping_period.description()} · 입금확인일 기준")
-        self.set_page_count(self.PAGE_SHIPPING, matched_count)
+        self.set_page_count(self.PAGE_SHIPPING, matched_count, waiting)
         self.shipping_rows = rows
         self.shipping_table.blockSignals(True)
         self.shipping_table.set_empty_message(
@@ -6974,7 +6976,7 @@ class SellerWindow(MainWindow):
     def manual_sync(self):
         # F5 has one meaning on every page: quotes only, never sales/inquiry reads.
         if self.manager:
-            self.start_server_read("견적 가져오기", lambda: self.manager.connect(prefer_quote_delta=True))
+            self.start_server_read("새 견적 확인", lambda: self.manager.connect(prefer_quote_delta=True))
 
     def connect_server(self):
         # The settings action shares the quote-only path and its scoped logs.
@@ -6982,7 +6984,7 @@ class SellerWindow(MainWindow):
 
     def full_sync(self):
         if self.manager:
-            self.start_server_read("전체 동기화", lambda: self.manager.connect(include_management=True))
+            self.start_server_read("모든 자료 받기", lambda: self.manager.connect(include_management=True))
 
     def auto_sync(self):
         super().auto_sync()

@@ -278,7 +278,7 @@ class Vault:
         with self.mutex, self._db() as db:
             marker = self._read_snapshot_marker(db)
             require(cursor >= marker["requests"] and marker.get("quoteReadMode") == quote_read_mode,
-                    "문의 접수 순번이 이전 상태입니다. 전체 가져오기를 눌러주세요.")
+                    "문의 접수 순번이 이전 상태입니다. 업무현황의 ‘모든 자료 받기’를 눌러주세요.")
             for request_id in removed:
                 db.execute("DELETE FROM cache WHERE kind='requests' AND id=?", (self._index("requests", request_id),))
             for row in requests:

@@ -1331,7 +1331,7 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
             recovery_error = " · ".join(filter(None, (recovery_error, str(error))))
         # Sale numbering is prepared by sales/payment actions, not inbox reads.
         self.report_progress("견적 목록 반영 완료 · 견적 엑셀 사본을 갱신하는 중…")
-        self.transfer_notice = (f"견적 가져오기 완료 · 서버 → PC · 요청 {len(self.inbox_requests):,}건 · "
+        self.transfer_notice = (f"새 견적 확인 완료 · 서버 → PC · 요청 {len(self.inbox_requests):,}건 · "
                                 f"확정 {sum(r.get('status') in ('견적확정', '견적발송완료') for r in self.vault.rows('requests')):,}건")
         value = self.local_copy_view(copies=("requests", "quotes"))
         value["copyError"] = " · ".join(filter(None, (value.get("copyError"), recovery_error)))

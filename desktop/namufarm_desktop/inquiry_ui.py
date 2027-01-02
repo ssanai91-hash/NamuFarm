@@ -133,8 +133,6 @@ class InquiryPage(QWidget):
             service = self.service()
             if (service.store.read('meta', 'export_due') or {}).get('value'):
                 self.copy_error = service.export()['copyError']
-        if hasattr(self.owner, 'nav_badges') and self.owner.PAGE_INQUIRIES in self.owner.nav_badges:
-            self.owner.nav_badges[self.owner.PAGE_INQUIRIES].setText(str(sum(r['status'] == 'open' for r in active)))
         self.rows = matched[:self.limit]
         self.table.blockSignals(True)
         fill_table(self.table, [(r['inquiryNumber'], date_text(r['createdAt']),
@@ -156,7 +154,7 @@ class InquiryPage(QWidget):
         self.more.setVisible(self.has_more and not (modern and modern('inquiry')))
         self.summary.setText(f"미완료 {sum(r['status']=='open' for r in active):,}건 · 완료 {sum(r['status']=='closed' for r in active):,}건 · 현재 {len(matched):,}건")
         if hasattr(self.owner, 'set_page_count'):
-            self.owner.set_page_count(self.owner.PAGE_INQUIRIES, len(matched))
+            self.owner.set_page_count(self.owner.PAGE_INQUIRIES, len(matched), self.counts[0])
         self.hint.setText(getattr(self, 'copy_error', '') or '문의 선택 후 답변하기 · 미완료 문의는 모든 연도를 표시합니다.')
         self.update_controls()
 

@@ -85,7 +85,7 @@ class ServerFirst:
         """Pull each server area independently. No upload or delivery retry here."""
         self.verify_server()
         errors, completed = [], []
-        scope = "전체 동기화" if include_management else "견적·판매·문의 동기화"
+        scope = "모든 자료 받기" if include_management else "견적·판매·문의 동기화"
         for title, action in (("견적", self.sync_requests), ("판매", self.download_sales)):
             try:
                 self.report_progress(f"{scope} · {title} 자료를 서버에서 받는 중…")
@@ -115,7 +115,7 @@ class ServerFirst:
         if include_management:
             from .nursery import NurseryStore
             try:
-                self.report_progress("전체 동기화 · 농원·묘목·재고를 서버에서 받는 중…")
+                self.report_progress("모든 자료 받기 · 농원·묘목·재고를 서버에서 받는 중…")
                 NurseryStore(self).pull()
                 completed.append("농원·묘목·재고")
             except AuthenticationError:
