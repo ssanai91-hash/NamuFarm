@@ -1,6 +1,7 @@
 package com.example.namufarm.quotemode
 
 import com.example.namufarm.domain.order.freightTerms
+import com.example.namufarm.domain.order.SELLER_FREIGHT
 import com.example.namufarm.domain.order.ShippingCharge
 import com.example.namufarm.ui.theme.*
 import androidx.compose.ui.draw.drawBehind
@@ -409,7 +410,7 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalIconButton(onClick = { draft = draft.copy(fee = adjustedQuotePrice(draft.fee, -ShippingCharge.STEP)) },
                             enabled = !saving && draft.prepaid, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.Remove, "택배비 내리기") }
-                        Text(if (draft.prepaid) money(draft.shipping().toLong()) else "후불(착불)", Modifier.weight(1f),
+                        Text(if (!draft.prepaid) "후불(착불)" else if (draft.shipping() == 0) SELLER_FREIGHT else money(draft.shipping().toLong()), Modifier.weight(1f),
                             textAlign = TextAlign.Center, fontSize = 17.sp, color = if (draft.prepaid) NamuColors.text else NamuColors.muted)
                         FilledTonalIconButton(onClick = { draft = draft.copy(fee = adjustedQuotePrice(draft.fee, ShippingCharge.STEP)) },
                             enabled = !saving && draft.prepaid, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.Add, "택배비 올리기") }
