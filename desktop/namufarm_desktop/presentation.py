@@ -328,6 +328,18 @@ class RequestDetailPanel(QFrame):
         self.scroll.verticalScrollBar().setValue(0)
 
 
+def is_completed(row):
+    """판매완료 = 배송완료(이전 자료의 '판매완료' 포함). 저장 상태를 새로 만들지 않는다."""
+    return row['metadata']['status'] in ('배송완료', '판매완료')
+
+
+def completed_day(meta):
+    """판매완료일이자 매출일. 완료 시각이 없는 이전 자료만 입금일·주문일로 대신한다."""
+    from .list_filters import first_date
+    return first_date(meta.get('deliveredAt'), meta.get('completedAt'), meta.get('paidAt'),
+                      meta.get('purchasedAt'), meta.get('orderDate'))
+
+
 def order_stage(row):
     """Classify existing records for display only; never introduce persisted states."""
     from .commerce import tracking_number, shipping_prepared
@@ -335,7 +347,7 @@ def order_stage(row):
     order = row['private']['order']
     if status in ('구매취소', '주문취소'):
         return '구매취소'
-    if status in ('배송완료', '판매완료'):
+    if is_completed(row):
         return '배송완료'
     if status not in ('입금확인', '구매확정'):
         return status

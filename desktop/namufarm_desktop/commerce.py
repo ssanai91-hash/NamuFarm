@@ -229,6 +229,26 @@ def item_specification(item):
     return item.get("specification", "").strip() or item.get("remarks", "").strip()
 
 
+def sale_specifications(row):
+    """판매 주문의 묘목별 규격. 견적 문서 → 주문 품목 요약 순서로 찾고 없으면 빈 글자."""
+    items, private = row["metadata"].get("items", []), row["private"]
+    try:
+        lines = json.loads(private.get("quoteDocumentJson") or "{}").get("lines", [])
+    except (ValueError, AttributeError):
+        lines = []
+    summary = [line.split("|") for line in str(private["order"].get("itemSummary") or "").split("\n")]
+    result = []
+    for index, item in enumerate(items):
+        text = item_specification(item)
+        line = lines[index] if isinstance(lines, list) and index < len(lines) else None
+        if not text and isinstance(line, dict) and line.get("name") == item["species"]:
+            text = str(line.get("specification") or "")
+        if not text and index < len(summary) and len(summary[index]) >= 5 and summary[index][0] == item["species"]:
+            text = " / ".join(filter(None, summary[index][1:5]))
+        result.append(text)
+    return result
+
+
 def validate_working_draft(draft):
     """Validate storage bounds while allowing unfinished customer/item inputs."""
     require(isinstance(draft, dict), "작성중 견적 형식을 확인해주세요.")

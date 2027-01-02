@@ -40,10 +40,12 @@ from .lan_monitor import PhoneMonitor
 from .shipping_excel import shipping_xls, parse_tracking_xls, export_orders, UPLOAD_SHEET
 from .nursery_ui import NurseryPage, DigitalClock
 from .inquiry_ui import InquiryPage
+from .completed_sales import CompletedPage
 from .nursery import NurseryStore
 from .quote_species import SpeciesNameEditor, QuoteSpeciesPicker
 from .list_filters import ListPeriodFilter, first_date, record_date
-from .presentation import DetailPanel, RequestDetailPanel, phone_text, date_text, order_stage, time_value
+from .presentation import (DetailPanel, RequestDetailPanel, completed_day, is_completed, phone_text, date_text, order_stage,
+                           time_value)
 
 STYLE = workspace_style()
 
@@ -4163,10 +4165,11 @@ class ShippingExportDialog(QDialog):
 
 
 class SellerWindow(MainWindow):
-    PAGE_REQUESTS, PAGE_QUOTES, PAGE_SALES, PAGE_SHIPPING, PAGE_REPORTS, PAGE_FARMS, PAGE_SPECIES, PAGE_INQUIRIES, PAGE_SETTINGS, PAGE_HOME = range(10)
+    (PAGE_REQUESTS, PAGE_QUOTES, PAGE_SALES, PAGE_SHIPPING, PAGE_COMPLETED, PAGE_REPORTS, PAGE_FARMS, PAGE_SPECIES,
+     PAGE_INQUIRIES, PAGE_SETTINGS, PAGE_HOME) = range(11)
     MODERN_OWN_ACTION = (PAGE_SHIPPING, PAGE_INQUIRIES, PAGE_SETTINGS)  # 새 화면 안에 같은 버튼이 있는 화면
     PAGES = (("견적요청", "INBOX"), ("견적 작업대", "QUOTATIONS"),
-             ("판매관리", "ORDERS"), ("배송 · 송장", "FULFILLMENT"), ("매출", "REPORTS"),
+             ("판매관리", "ORDERS"), ("배송 · 송장", "FULFILLMENT"), ("판매완료", "COMPLETED"), ("매출", "REPORTS"),
              ("농원관리", "FARMS"), ("묘목관리", "SPECIES"), ("고객문의", "INQUIRIES"), ("연결 · 설정", "SETTINGS"), ("업무현황", "HOME"))
 
     def __init__(self, vault_path=None):
@@ -4269,10 +4272,10 @@ class SellerWindow(MainWindow):
                 self.sidebar_clock_timer.start()
             widget = NavigationButton(title)
             widget.clicked.connect(lambda checked=False, i=index: self.navigate(i))
-            icons = ("requests", "confirmed", "orders", "shipping", "reports", "farm", "leaf", "requests", "settings")
+            icons = ("requests", "confirmed", "orders", "shipping", "completed", "reports", "farm", "leaf", "requests", "settings")
             category = {self.PAGE_REQUESTS: "requests", self.PAGE_QUOTES: "quotes", self.PAGE_SALES: "sales"}.get(index)
             # A안: 업무 메뉴는 자기 색(견적요청 파랑·작업대 주황·판매 초록), 나머지는 차분한 밝은 색.
-            tint = CATEGORY[category]["nav"] if category else ("#6FD3D1", "#B9A8F5", "#B9E0A0", "#B9E0A0", "#F0A8CB", "#DCE6E0")[
+            tint = CATEGORY[category]["nav"] if category else ("#6FD3D1", "#E6E08A", "#B9A8F5", "#B9E0A0", "#B9E0A0", "#F0A8CB", "#DCE6E0")[
                 max(0, index - self.PAGE_SHIPPING)]
             set_button_icon(widget, icons[index], tint, 22)
             if category:
@@ -4286,10 +4289,10 @@ class SellerWindow(MainWindow):
             row_layout.setContentsMargins(0, 0, 0, 0)
             row_layout.setSpacing(8)
             row_layout.addWidget(widget, 1)
-            if index in (self.PAGE_REQUESTS, self.PAGE_QUOTES, self.PAGE_SALES, self.PAGE_SHIPPING, self.PAGE_INQUIRIES):
+            if index in (self.PAGE_REQUESTS, self.PAGE_QUOTES, self.PAGE_SALES, self.PAGE_SHIPPING, self.PAGE_COMPLETED, self.PAGE_INQUIRIES):
                 badge = label("0", "navBadge")
                 badge.setProperty("kind", {self.PAGE_REQUESTS: "requests", self.PAGE_QUOTES: "quotes", self.PAGE_SALES: "sales"}.get(
-                    index, "inquiry" if index == self.PAGE_INQUIRIES else "count"))
+                    index, {self.PAGE_INQUIRIES: "inquiry", self.PAGE_COMPLETED: "completed"}.get(index, "count")))
                 # Square count box: same width and height, centred beside the menu.
                 badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 badge.setFixedHeight(38)
@@ -4393,6 +4396,8 @@ class SellerWindow(MainWindow):
         self.stack.addWidget(self.build_drafts())
         self.stack.addWidget(self.build_customer_management())
         self.stack.addWidget(self.build_shipping())
+        self.completed_page = CompletedPage(self)
+        self.stack.addWidget(self.completed_page)
         self.stack.addWidget(scroll_page(old_pages[2]))
         self.farms_page = NurseryPage(self, 'farms')
         self.species_page = NurseryPage(self, 'species')
@@ -4484,7 +4489,8 @@ class SellerWindow(MainWindow):
     def configure_page_actions(self):
         self.page_action_widgets = {
             self.PAGE_REQUESTS: self.manual_quote_button, self.PAGE_SALES: self.sales_data_button,
-            self.PAGE_SHIPPING: self.export_button, self.PAGE_REPORTS: self.report_export_button,
+            self.PAGE_SHIPPING: self.export_button, self.PAGE_COMPLETED: self.completed_page.export_button,
+            self.PAGE_REPORTS: self.report_export_button,
             self.PAGE_FARMS: self.farms_page.add_button, self.PAGE_SPECIES: self.species_page.add_button,
             self.PAGE_INQUIRIES: self.inquiries_page.open_button, self.PAGE_SETTINGS: self.connect_button,
         }
@@ -4493,7 +4499,7 @@ class SellerWindow(MainWindow):
             if page != self.PAGE_SALES:
                 widget.setObjectName("primary")
             widget.hide()
-        self.report_shipping_history = button("배송완료 내역", lambda: self.open_completed_shipping())
+        self.report_shipping_history = button("판매완료 내역", lambda: self.open_completed_sales())
         self.header_actions.insertWidget(self.header_actions.indexOf(self.report_export_button), self.report_shipping_history)
         self.report_shipping_history.hide()
         for page in (self.farms_page, self.species_page):
@@ -4504,7 +4510,7 @@ class SellerWindow(MainWindow):
         self.inquiries_page.load.setText("고객문의 가져오기")
         self.connect_button.setText("서버 연결 · 견적 가져오기")
         self.connect_button.setToolTip("PC 연결을 확인하고 견적요청·확정견적을 받습니다. 전체 자료는 전체 동기화를 이용하세요.")
-        for search in (self.draft_search, self.sale_search, self.shipping_search,
+        for search in (self.draft_search, self.sale_search, self.shipping_search, self.completed_page.search,
                        self.farms_page.search, self.species_page.search, self.inquiries_page.search):
             search.setMinimumWidth(180)
             search.setMaximumWidth(340)
@@ -4813,7 +4819,7 @@ class SellerWindow(MainWindow):
 
     def progress_toast_inset(self):
         views = [getattr(self, "modern_requests", None), *self.modern_lists.values()]
-        return next((view.detail_inset() for view in views if view is not None and view.isVisible()), 0)
+        return next((view.detail_inset() for view in views if hasattr(view, "detail_inset") and view.isVisible()), 0)
 
     def modern_list_active(self, kind):
         return kind in self.modern_lists and self.modern_lists_on
@@ -4922,6 +4928,9 @@ class SellerWindow(MainWindow):
         return row, buttons
 
     def set_sales_filter(self, value):
+        if value == "판매완료":  # 배송완료된 주문은 판매완료 화면에 모여 있다.
+            self.open_completed_sales()
+            return
         self.state_filter.setCurrentText(value)
 
     def refresh_filtered_list(self, kind):
@@ -4938,13 +4947,15 @@ class SellerWindow(MainWindow):
         search, period, state = {
             "draft": (self.draft_search, self.draft_period, self.draft_state),
             "sale": (self.sale_search, self.sale_period, self.state_filter),
-            "shipping": (self.shipping_search, self.shipping_period, self.shipping_filter),
+            "shipping": (self.shipping_search, self.shipping_period, None),
         }[kind]
-        for widget in (search, state):
+        widgets = [widget for widget in (search, state) if widget is not None]
+        for widget in widgets:
             widget.blockSignals(True)
         search.clear()
-        state.setCurrentIndex(1 if kind == "sale" else 0)
-        for widget in (search, state):
+        if state is not None:
+            state.setCurrentIndex(1 if kind == "sale" else 0)
+        for widget in widgets:
             widget.blockSignals(False)
         period.reset()
 
@@ -5072,7 +5083,7 @@ class SellerWindow(MainWindow):
         self.sale_search.textChanged.connect(lambda: self.refresh_filtered_list("sale"))
         self.state_filter = QComboBox()
         self.state_filter.setParent(page)
-        self.state_filter.addItems(["전체 상태", "입금확인", "배송준비", "송장등록", "배송완료", "배송 대기", "입금·완료"])
+        self.state_filter.addItems(["전체 상태", "입금확인", "배송준비", "송장등록", "배송 대기", "입금·완료"])
         self.state_filter.setCurrentText("입금확인")
         self.state_filter.currentIndexChanged.connect(lambda: self.refresh_filtered_list("sale"))
         self.sale_period = ListPeriodFilter("all")
@@ -5101,18 +5112,18 @@ class SellerWindow(MainWindow):
         self.sale_search.setMaximumWidth(340)
         tabs, self.sales_filters = self.filter_buttons(
             (("입금확인", "입금확인"), ("배송준비", "배송준비"), ("송장등록", "송장등록"),
-             ("배송완료", "배송완료"), ("배송 대기", "배송 대기"),
+             ("판매완료", "판매완료"), ("배송 대기", "배송 대기"),
              ("입금·완료", "입금·완료"), ("전체", "전체 상태")), self.set_sales_filter)
         for value, tab in self.sales_filters.items():
             tab.setObjectName("stageTab")
-            tab.setProperty("stage", SALES_STAGES.get(value, SALES_STAGES["입금확인"])["key"])
+            tab.setProperty("stage", SALES_STAGES.get("배송완료" if value == "판매완료" else value, SALES_STAGES["입금확인"])["key"])
         layout.insertLayout(0, tabs)
-        # A안: 판매관리는 초록 계열. 카드는 판매관리 안의 단계만(입금확인 → 배송완료).
+        # A안: 판매관리는 초록 계열. 카드는 처리할 단계(입금확인 → 송장등록)와 판매완료 화면으로 가는 카드.
         page.setProperty("category", "sales")
         self.sale_cards = StageCards(page)
         for stage, caption in (("입금확인", "배송 준비로 넘기기"), ("배송준비", "송장 출력 전"),
-                               ("송장등록", "배송 중"), ("배송완료", "받는 분께 도착")):
-            colors = SALES_STAGES[stage]
+                               ("송장등록", "배송 중"), ("판매완료", "따로 모아 보기 →")):
+            colors = SALES_STAGES.get(stage, SALES_STAGES["배송완료"])
             self.sale_cards.add(stage, stage, colors["solid"], colors["on"], caption)
         layout.insertWidget(0, self.sale_cards)
         self.sale_register_button = button("주문 등록 ▾", primary=True)
@@ -5217,16 +5228,11 @@ class SellerWindow(MainWindow):
         self.shipping_search.setMinimumWidth(150)
         self.shipping_search.setMaximumWidth(400)
         self.shipping_search.textChanged.connect(lambda: self.refresh_filtered_list("shipping"))
-        self.shipping_filter = QComboBox()
-        self.shipping_filter.addItems(["송장·출고 대기", "배송완료", "전체 배송 주문"])
-        self.shipping_filter.currentIndexChanged.connect(self.shipping_filter_changed)
         self.shipping_period = ListPeriodFilter("all")
         self.shipping_period.changed.connect(lambda: self.refresh_filtered_list("shipping"))
-        self.shipping_filter.setAccessibleName("배송 상태")
         bar.addWidget(self.shipping_search, 2)
         bar.addStretch(1)
         bar.addWidget(self.shipping_period)
-        bar.addWidget(self.shipping_filter)
         bar.addWidget(button("초기화", lambda: self.reset_list_filters("shipping")))
         layout.addLayout(bar)
         info = QHBoxLayout()
@@ -5235,7 +5241,7 @@ class SellerWindow(MainWindow):
         self.shipping_logen_button = button("로젠 기업택배 열기 ↗", lambda: QDesktopServices.openUrl(QUrl("https://logis.ilogen.com")))
         info.addWidget(self.shipping_logen_button)
         layout.addLayout(info)
-        self.shipping_table = table(["주문번호", "수령인", "연락처", "배송주소", "수량", "배송 상태", "송장번호", "배송완료일", "판매금액"])
+        self.shipping_table = table(["주문번호", "수령인", "연락처", "배송주소", "수량", "배송 상태", "송장번호", "판매금액"])
         self.shipping_table.setSelectionMode(self.shipping_table.SelectionMode.ExtendedSelection)
         self.shipping_table.itemSelectionChanged.connect(self.select_shipping)
         self.shipping_columns = ((0, .6, 180), (1, 1, 130), (3, 2.8), (4, 1), (5, 1.8), (6, 1.8))
@@ -5291,9 +5297,6 @@ class SellerWindow(MainWindow):
         set_button_icon(self.tracking_save, "save", "#ffffff")
         return page
 
-    def shipping_filter_changed(self):
-        self.shipping_period.set_key("all")
-
     def navigate(self, index):
         self.stack.setCurrentIndex(index)
         if index == self.PAGE_HOME:
@@ -5305,6 +5308,8 @@ class SellerWindow(MainWindow):
             page = self.farms_page if index == self.PAGE_FARMS else self.species_page
             page.refresh_local()
             self.set_page_count(index, len(page.rows))
+        if index == self.PAGE_COMPLETED:
+            self.completed_page.refresh()
         self.update_page_title(index)
         if hasattr(self, "page_action_widgets"):
             for page, widget in self.page_action_widgets.items():
@@ -5371,7 +5376,7 @@ class SellerWindow(MainWindow):
         layout.addLayout(cards)
         amounts = QHBoxLayout()
         amounts.setSpacing(18)
-        for key, title in (("today", "오늘 입금액"), ("month", "이번 달 판매액")):
+        for key, title in (("today", "오늘 입금액"), ("month", "이번 달 매출")):
             row = QPushButton()
             row.setStyleSheet(dashboard_box("#5E8F72", 92, 12))
             row.setAccessibleName(title)
@@ -5423,7 +5428,11 @@ class SellerWindow(MainWindow):
             # Android normalizes legacy 배송확인 as delivered. Count it only as
             # paid here; the existing PC action/status rules stay unchanged.
             return stage in ("입금확인", "배송준비", "송장등록", "배송완료", "배송확인")
-        return wanted == "전체 상태" or stage == wanted
+        if wanted == "판매완료":
+            return stage == "배송완료"
+        if wanted == "전체 상태":
+            return stage != "배송완료"  # 배송완료 주문은 판매완료 화면에 모은다.
+        return stage == wanted
 
     @staticmethod
     def dashboard_sales_rows(rows):
@@ -5473,7 +5482,7 @@ class SellerWindow(MainWindow):
                 amount = meta["totalPrice"] + meta.get("taxAmount", 0)
                 if day == now:
                     today += amount
-                if now.replace(day=1) <= day <= now:
+                if is_completed(row) and now.replace(day=1) <= completed_day(meta) <= now:
                     month += amount
             if sales_ready and not incomplete:
                 values["today"], values["month"] = money(today), money(month)
@@ -5530,8 +5539,9 @@ class SellerWindow(MainWindow):
                     self.modern_requests.view.sceneGraphError.connect(self.modern_graphics_failed)
                     self.request_page_layout.insertWidget(
                         self.request_page_layout.indexOf(self.request_splitter) + 1, self.modern_requests, 1)
-                from .modern_lists import InquiryListAdapter, ModernList, NurseryListAdapter, QuoteListAdapter, SaleListAdapter
+                from .modern_lists import CompletedListAdapter, InquiryListAdapter, ModernList, NurseryListAdapter, QuoteListAdapter, SaleListAdapter
                 views = {"draft": ModernList(QuoteListAdapter(self), self), "sale": ModernList(SaleListAdapter(self), self),
+                         "completed": ModernList(CompletedListAdapter(self), self),
                          "inquiry": ModernList(InquiryListAdapter(self), self),
                          "farms": ModernList(NurseryListAdapter(self, self.farms_page), self),
                          "species": ModernList(NurseryListAdapter(self, self.species_page), self)}
@@ -5549,7 +5559,8 @@ class SellerWindow(MainWindow):
                                                   ("report", self.report_page_layout, self.report_table),
                                                   ("settings", self.connection_page_layout, self.connection_scroll),
                                                   ("draft", self.draft_page_layout, self.draft_table),
-                                                  ("sale", self.sale_page_layout, self.sale_splitter)):
+                                                  ("sale", self.sale_page_layout, self.sale_splitter),
+                                                  ("completed", self.completed_page.page_layout, self.completed_page.table)):
                     views[kind].view.sceneGraphError.connect(self.modern_graphics_failed)
                     page_layout.insertWidget(page_layout.indexOf(anchor) + 1, views[kind], 1)
                 self.modern_lists = views
@@ -5641,7 +5652,6 @@ class SellerWindow(MainWindow):
             self.message.setText("입력 중인 송장번호를 유지했습니다.")
             return
         self.shipping_search.clear()
-        self.shipping_filter.setCurrentIndex(0)
         self.shipping_period.set_key("all")
         self.navigate(self.PAGE_SHIPPING)
 
@@ -5658,10 +5668,12 @@ class SellerWindow(MainWindow):
             self.inquiries_page.search.clear()
             self.inquiries_page.filter.setCurrentIndex(0)
             self.navigate(self.PAGE_INQUIRIES)
+        elif key == "month":
+            self.open_completed_sales(period="month")
         else:
             self.sale_search.clear()
             self.state_filter.setCurrentText("배송 대기" if key == "shipping" else "입금·완료")
-            self.sale_period.set_key({"shipping": "all", "today": "today", "month": "month"}[key])
+            self.sale_period.set_key({"shipping": "all", "today": "today"}[key])
             self.navigate(self.PAGE_SALES)
 
     def request_sequence_max(self):
@@ -5893,6 +5905,7 @@ class SellerWindow(MainWindow):
             page.update_controls()
         self.inquiries_page.refresh_local()
         self.inquiries_page.update_controls()
+        self.completed_page.update_controls()
         self.manual_quote_button.setEnabled(ready)
         self.sale_register_button.setEnabled(ready and not getattr(self, "demo_mode", False))
         self.request_quote_button.setEnabled(ready and self.request_table.currentRow() >= 0)
@@ -6041,6 +6054,7 @@ class SellerWindow(MainWindow):
         self.draft_table.horizontalHeaderItem(9).setToolTip("이 PC의 로컬 DB에서 불러온 견적")
         self.refresh_sales()
         self.refresh_shipping()
+        self.completed_page.refresh()
         self.refresh_payment_summary()
 
     def refresh_sales(self):
@@ -6060,7 +6074,7 @@ class SellerWindow(MainWindow):
                         for row in sales)
             widget.setText(f"{'전체' if value == '전체 상태' else value} {count:,}")
             widget.setChecked(value == wanted)
-            if hasattr(self, "sale_cards") and value in ("입금확인", "배송준비", "송장등록", "배송완료"):
+            if hasattr(self, "sale_cards") and value in ("입금확인", "배송준비", "송장등록", "판매완료"):
                 self.sale_cards.set(value, count)
 
         status_priority = {"입금확인": 0, "배송완료": 1, "구매취소": 2}
@@ -6246,7 +6260,6 @@ class SellerWindow(MainWindow):
 
     def show_shipping_order(self, number):
         self.shipping_period.set_key("all")
-        self.shipping_filter.setCurrentIndex(0)
         self.shipping_search.setText(number)
         self.refresh_shipping()
         matches = [index for index, row in enumerate(self.shipping_rows)
@@ -6388,7 +6401,11 @@ class SellerWindow(MainWindow):
         if not 0 <= index < len(self.sale_rows):
             QMessageBox.information(self, "고객 관리", "관리할 주문을 선택해주세요.")
             return
-        row = self.sale_rows[index]
+        self.open_order_dialog(self.sale_rows[index])
+
+    def open_order_dialog(self, row):
+        if getattr(self, "demo_mode", False) or not self.manager or self.task:
+            return
         dialog = CustomerOrderDialog(row, self)
         self.attach_modern_order(dialog)
         initial_action = getattr(self, "_customer_initial_action", None)
@@ -6427,6 +6444,8 @@ class SellerWindow(MainWindow):
                              "판매 · 고객 관리 내용을 저장했습니다."))
         if shipping_prepared and number and self.show_shipping_order(number):
             return
+        if number and self.show_completed_order(number):
+            return
         self.navigate(self.PAGE_SHIPPING if shipping_prepared else self.PAGE_SALES)
 
     def refresh_shipping(self):
@@ -6437,58 +6456,40 @@ class SellerWindow(MainWindow):
         typed_tracking = self.tracking_input.text() if len(previous) == 1 else None
         query = self.shipping_search.text().strip().casefold()
         phone_query = query.replace("-", "").replace(" ", "")
-        mode = self.shipping_filter.currentIndex()
-        history = mode == 1
         rows = []
         for row in self.data["sales"]:
             meta = row["metadata"]
             order = row["private"]["order"]
-            delivered = meta["status"] in ("배송완료", "판매완료")
-            if (history and not delivered) or (mode == 0 and meta["status"] != "입금확인"):
-                continue
-            if not delivered and not shipping_prepared(order):
+            if meta["status"] != "입금확인" or not shipping_prepared(order):
                 continue
             searchable = f"{sale_number(row)} {meta['orderNumber']} {order}".casefold()
             if query not in searchable and not (phone_query.isdigit() and phone_query in
                     order.get("customerPhone", "").replace("-", "").replace(" ", "")):
                 continue
-            day = first_date(meta.get("deliveredAt"), meta.get("completedAt")) if history else first_date(
-                meta.get("paidAt"), meta.get("purchasedAt"), meta.get("orderDate"))
-            if not self.shipping_period.matches(day):
+            if not self.shipping_period.matches(first_date(meta.get("paidAt"), meta.get("purchasedAt"), meta.get("orderDate"))):
                 continue
             rows.append(row)
-        rows.sort(key=lambda row: (row["metadata"].get("deliveredAt") or row["metadata"].get("completedAt") or 0)
-                  if history else (row["metadata"].get("paidAt") or 0), reverse=True)
+        rows.sort(key=lambda row: row["metadata"].get("paidAt") or 0, reverse=True)
         matched_count = len(rows)
         rows = rows[:self._list_limits["shipping"]]
         self._list_has_more["shipping"] = matched_count > len(rows)
         self.shipping_more.setVisible(self._list_has_more["shipping"] and not self.modern_list_active("shipping"))
-        basis = "배송완료일" if history else "입금확인일"
         self.shipping_filter_summary.setText(
-            f"총 {matched_count:,}건 · 표시 {len(rows):,}건 · {self.shipping_period.description()} · {basis} 기준")
+            f"총 {matched_count:,}건 · 표시 {len(rows):,}건 · {self.shipping_period.description()} · 입금확인일 기준")
         self.set_page_count(self.PAGE_SHIPPING, matched_count)
         self.shipping_rows = rows
         self.shipping_table.blockSignals(True)
-        if self.shipping_table.isColumnHidden(7) == history:
-            columns = (*self.shipping_columns, (7, 1, 115), (8, 1, 125)) if history else self.shipping_columns
-            self.shipping_table.set_column_layout(columns)
         self.shipping_table.set_empty_message(
-            "조회 기간과 검색 조건에 맞는 배송완료 주문이 없습니다." if history else
-            "검색·상태 조건에 맞는 배송 주문이 없습니다." if query or mode else
+            "검색 조건에 맞는 배송 주문이 없습니다. 배송완료된 주문은 판매완료에서 확인하세요." if query else
             "송장을 준비할 주문이 없습니다.\n판매관리에서 주소를 입력하고 ‘주소확인 · 송장 준비’를 눌러주세요. 송장번호는 나중에 등록할 수 있습니다.")
         table_rows = []
         for row in rows:
             meta, order = row["metadata"], row["private"]["order"]
-            status = meta["status"]
-            if status == "입금확인":
-                status = "출고 대기" if shipping_ready(order) else "송장 발급 대기"
-            elif status == "판매완료":
-                status = "배송완료"
+            status = "출고 대기" if shipping_ready(order) else "송장 발급 대기"
             address = " ".join(filter(None, (order.get("roadAddress"), order.get("detailAddress"))))
             table_rows.append((
                 sale_number(row), order.get("receiverName", ""), order.get("customerPhone", ""), address,
-                meta["totalQty"], status, tracking_number(order) or ("—" if history else "발급 대기"),
-                first_date(meta.get("deliveredAt"), meta.get("completedAt")) or "—",
+                meta["totalQty"], status, tracking_number(order) or "발급 대기",
                 money(meta["totalPrice"] + meta.get("taxAmount", 0)),
             ))
         fill_table(self.shipping_table, table_rows)
@@ -6530,18 +6531,12 @@ class SellerWindow(MainWindow):
             return
         selected = self.selected_shipping()
         self.tracking_input.setText(tracking_number(selected[0]["private"]["order"]) if len(selected) == 1 else "")
-        history = self.shipping_filter.currentIndex() == 1
-        delivered = bool(selected) and all(row["metadata"]["status"] in ("배송완료", "판매완료") for row in selected)
-        self.shipping_edit.setText("주문 상세 보기" if history or delivered else "배송정보 수정")
-        guidance = ("배송완료 주문을 선택해 상세를 확인하세요." if history else
-                    "송장을 준비할 주문을 선택하세요. Ctrl·Shift로 여러 건을 선택할 수 있습니다.")
+        guidance = "송장을 준비할 주문을 선택하세요. Ctrl·Shift로 여러 건을 선택할 수 있습니다."
         if selected:
-            if delivered:
-                guidance = "배송완료 이력 · 주문 상세에서 품목과 금액을 볼 수 있습니다."
-            elif any(not sale_number(row).startswith("SOLD-") for row in selected):
+            if any(not sale_number(row).startswith("SOLD-") for row in selected):
                 guidance = "SOLD 번호 발급 대기 · 판매관리에서 ‘서버로부터 가져오기’를 먼저 눌러주세요."
             elif all(shipping_ready(row["private"]["order"]) for row in selected):
-                guidance = "송장 등록됨 · 실제 배송 후 배송완료 처리"
+                guidance = "송장 등록됨 · 실제 배송 후 배송완료를 누르면 판매완료로 옮깁니다"
             else:
                 guidance = "로젠 XLS 저장 → 송장 발급 → 송장번호 반영"
         self.shipping_status.setText(f"선택 {len(selected)}건 / 목록 {len(self.shipping_rows)}건 · " + guidance)
@@ -6729,6 +6724,8 @@ class SellerWindow(MainWindow):
         if not self.allow_discard():
             return
         self.dirty = False
+        if self.show_completed_order(number):
+            return
         self.state_filter.setCurrentIndex(0)
         self.sale_period.set_key("all")
         self.sale_search.setText(number)
@@ -6762,7 +6759,7 @@ class SellerWindow(MainWindow):
             QMessageBox.information(self, "배송 준비", "배송준비완료된 입금확인 주문만 배송완료로 처리할 수 있습니다.")
             return
         answer = QMessageBox.question(
-            self, "배송완료", f"{sale_number(row)} · {row['private']['order'].get('receiverName', '')}\n실제 배송이 완료됐나요?",
+            self, "배송완료", f"{sale_number(row)} · {row['private']['order'].get('receiverName', '')}\n실제 배송이 완료됐나요?\n완료하면 판매완료로 옮기고 매출에 반영합니다.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -6773,30 +6770,24 @@ class SellerWindow(MainWindow):
 
     def shipping_completed(self, value, number):
         self.apply_view(value)
-        if any(row["metadata"]["orderNumber"] == number and row["metadata"]["status"] in ("배송완료", "판매완료")
-               for row in self.data["sales"]):
-            self.open_completed_shipping(number)
-        self.message.setText(value.get("transferNotice") or "배송완료 상태를 저장했습니다.")
+        self.show_completed_order(number)
+        self.message.setText(value.get("transferNotice") or "배송완료 저장 · 판매완료로 옮기고 매출에 반영했습니다.")
 
-    def open_completed_shipping(self, number=None):
-        for widget in (self.shipping_search, self.shipping_filter):
-            widget.blockSignals(True)
-        self.shipping_search.clear()
-        self.shipping_filter.setCurrentIndex(1)
-        for widget in (self.shipping_search, self.shipping_filter):
-            widget.blockSignals(False)
-        self.shipping_period.set_key("all")
-        self.navigate(self.PAGE_SHIPPING)
-        if number is not None:
-            matches = [i for i, row in enumerate(self.shipping_rows) if row["metadata"]["orderNumber"] == number]
-            if not matches:
-                self.shipping_search.setText(number)
-                matches = [i for i, row in enumerate(self.shipping_rows) if row["metadata"]["orderNumber"] == number]
-            if len(matches) == 1:
-                index = matches[0]
-                self.shipping_table.clearSelection()
-                self.shipping_table.selectRow(index)
-                self.shipping_table.scrollToItem(self.shipping_table.item(index, 0))
+    def open_completed_sales(self, period="all"):
+        """판매완료 화면을 연다. 검색은 비우고 기간만 지정한다."""
+        self.completed_page.reset()
+        if period != "all":
+            self.completed_page.period.set_key(period)
+        self.navigate(self.PAGE_COMPLETED)
+
+    def show_completed_order(self, number):
+        """배송완료된 주문이면 판매완료 화면에서 골라 보여 준다. 아니면 False."""
+        if not any(row["metadata"]["orderNumber"] == number and is_completed(row) for row in self.data.get("sales", [])):
+            return False
+        self.navigate(self.PAGE_COMPLETED)
+        if not self.completed_page.show_order(number):
+            self.message.setText("같은 주문번호의 판매자료가 여러 건입니다. 연결을 확인해주세요.")
+        return True
 
     def save_tracking(self):
         if not self.manager or self.task or getattr(self, "demo_mode", False):
@@ -6903,8 +6894,12 @@ class SellerWindow(MainWindow):
             QMessageBox.warning(self, "출력 확인", str(error))
 
     def print_saved_quote(self):
-        if self.selected_sale and self.selected_sale["private"].get("quoteDocumentJson"):
-            doc = json.loads(self.selected_sale["private"]["quoteDocumentJson"])
+        if self.selected_sale:
+            self.print_order_quote(self.selected_sale)
+
+    def print_order_quote(self, row):
+        if row["private"].get("quoteDocumentJson"):
+            doc = json.loads(row["private"]["quoteDocumentJson"])
             print_document(self, quote_document_html(doc), "나무팜_" + doc["number"])
 
     def accept_manager(self, result):

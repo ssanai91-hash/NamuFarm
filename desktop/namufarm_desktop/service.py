@@ -68,6 +68,10 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
     def sale_copy_path(self):
         return self.vault.path.with_name("나무팜-판매관리.xlsx")
 
+    @property
+    def completed_copy_path(self):
+        return self.vault.path.with_name("나무팜-판매완료.xlsx")
+
     def _local_quotes(self):
         from .confirmed_excel import read_confirmed_quotes, write_confirmed_quotes
         saved = self.vault.preference("confirmed_quotes")
@@ -266,8 +270,9 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
             stat = path.stat()
             self._copy_signatures[path] = (signature, stat.st_mtime_ns, stat.st_size)
 
-    def local_copy_view(self, *, copies=("requests", "sales", "quotes")):
-        from .request_excel import write_request_copy
+    def local_copy_view(self, *, copies=("requests", "sales", "completed", "quotes")):
+        from .presentation import is_completed
+        from .request_excel import write_completed_copy, write_request_copy
         from .sales_excel import write_sales
         from .confirmed_excel import write_confirmed_quotes
         value = self.view()
@@ -281,6 +286,11 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
                     rows, pending = self.vault.rows("sales"), self.vault.pending()
                     self._write_copy_if_changed(self.sale_copy_path, [rows, pending, self.api.url, value["sales"]],
                         lambda: write_sales(self.sale_copy_path, rows, pending, self.api.url, value["sales"]))
+                elif name == "completed":
+                    done = [row for row in value["sales"] if is_completed(row)]
+                    if done or self.completed_copy_path.exists():
+                        self._write_copy_if_changed(self.completed_copy_path, done,
+                            lambda: write_completed_copy(self.completed_copy_path, done))
                 elif name == "quotes":
                     quotes = self._local_quotes()
                     self._write_copy_if_changed(self.confirmed_quotes_path, quotes,

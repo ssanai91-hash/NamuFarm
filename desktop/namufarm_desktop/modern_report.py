@@ -61,6 +61,10 @@ class ReportBridge(QObject):
         QTimer.singleShot(0, self, lambda: self.view.window_.unit.setCurrentIndex(index))
 
     @Slot()
+    def completed(self):
+        QTimer.singleShot(0, self, lambda: self.view.window_.open_completed_sales())
+
+    @Slot()
     def allPeriod(self):
         QTimer.singleShot(0, self, lambda: self.view.window_.report_period.set_key("all"))
 
@@ -103,16 +107,16 @@ class ModernReport(QWidget):
         peak = max(range(len(bars)), key=lambda i: bars[i]["ratio"], default=-1)
         noun = {"day": "일", "week": "주", "month": "개월"}[unit]
         values = {
-            "total": w.report_total.text(), "orders": f"{data['count']:,}", "delivered": f"{w.report_delivered:,}",
+            "total": w.report_total.text(), "orders": f"{data['count']:,}", "waiting": f"{w.report_waiting[0]:,}", "waitingAmount": money(w.report_waiting[1]),
             "period": data["period"] + (f" · '{data['query']}' 검색" if data["query"] else ""),
-            "basis": "입금확인일 기준(이전 자료는 주문일) · 취소 제외\n선불 택배비 포함 / 후불 제외" +
+            "basis": "판매완료(배송완료)일 기준\n선불 택배비 포함 / 후불 제외" +
                      (" · 월요일~일요일" if unit == "week" else ""),
             "units": [{"key": i, "title": w.unit.itemText(i), "on": i == w.unit.currentIndex()} for i in range(w.unit.count())],
             "bars": bars, "ticks": [{"ratio": value / top, "title": short_money(value)} for value in ticks], "peak": peak,
             "chartNote": f"최근 {MAX_BARS}{noun}만 그렸어요. 전체는 오른쪽 내역에 있습니다." if cut else "",
             "rows": [{"id": day.isoformat(), "title": w.report_period_title(day, unit), "count": f"{count:,}건", "amount": money(amount)}
                      for day, (count, amount) in sorted(buckets.items(), reverse=True)],
-            "emptyTitle": "검색 결과가 없습니다" if data["query"] else "이 기간에는 판매 기록이 없습니다",
+            "emptyTitle": "검색 결과가 없습니다" if data["query"] else "이 기간에는 판매완료 주문이 없습니다",
             "allPeriod": w.report_period.key == "all", "large": large}
         for name, value in values.items():
             if name not in self._shown or self._shown[name] != value:

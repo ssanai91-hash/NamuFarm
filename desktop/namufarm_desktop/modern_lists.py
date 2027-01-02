@@ -7,7 +7,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Slot
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
-from .commerce import SELLER_FREIGHT, draft_amounts, item_specification, sale_number, seller_pays_freight, tracking_number
+from .commerce import SELLER_FREIGHT, draft_amounts, item_specification, sale_number, sale_specifications, seller_pays_freight, tracking_number
 from .list_filters import first_date
 from .modern_ui import QQuickWidget, _load
 from .presentation import date_text, order_stage, phone_text, time_value
@@ -17,6 +17,7 @@ from .visuals import avatar_colors
 QUOTE_TONES = {"견적확정": "#F3C377", "입금확인": "#9DDFB4", "작성중": "#A5C9FA"}
 STAGES = ("입금확인", "배송준비", "송장등록", "배송완료")
 SALE_TONES = {"입금확인": "#9DDFB4", "배송준비": "#6FD6CC", "송장등록": "#C8B9FC", "배송완료": "#C7D0D7", "구매취소": "#F4A6A0"}
+DONE_TONE = "#E6E08A"  # 판매완료
 
 
 def won(value):
@@ -253,13 +254,14 @@ class SaleListAdapter(ListAdapter):
     def header(self):
         w, wanted = self.window, self.window.state_filter.currentText()
         cards = []
-        for stage in STAGES:
+        for stage in (*STAGES[:-1], "판매완료"):
             _card, count, note = w.sale_cards._cards[stage]
             number, _, unit = count.text().partition(" ")
             cards.append({"key": stage, "title": stage, "count": number, "unit": unit, "note": note.text(),
-                          "tone": SALE_TONES[stage], "on": wanted == stage})
+                          "tone": SALE_TONES.get(stage, DONE_TONE), "on": wanted == stage})
         chips = [{"key": key, "title": widget.text(), "on": wanted == key}
-                 for key, widget in w.sales_filters.items() if key not in STAGES]
+                 for key, widget in w.sales_filters.items()
+                 if key not in (*STAGES, "판매완료") and (key != "입금·완료" or wanted == key)]  # 입금액에서 왔을 때만
         return {"cards": cards, "chips": chips, "summary": w.sale_filter_summary.text(), "sortText": "",
                 "emptyTitle": "조건에 맞는 판매 기록이 없습니다",
                 "emptyHint": "검색어·기간을 바꾸거나 위의 단계 카드를 눌러 보세요."}
@@ -298,6 +300,96 @@ class SaleListAdapter(ListAdapter):
                           for i, title in enumerate(STAGES)] if current >= 0 else [],
                 "warn": "" if address or stage in ("배송완료", "구매취소") else "배송지를 입력해야 배송 준비를 할 수 있어요",
                 "kinds": f"{len(items):,}종", "items": item_rows(items), "infoTitle": "결제 · 배송", "info": info, "note": ""}
+
+
+class CompletedListAdapter(ListAdapter):
+    """판매완료. 배송완료된 주문을 모아 보고 매출로 이어진다."""
+    kind, page_name = "completed", "PAGE_COMPLETED"
+    accent, pick_hint = DONE_TONE, "판매 내용과 송장번호를 다시 확인할 수 있어요"
+
+    def __init__(self, window):
+        self.window, self.page = window, window.completed_page
+        self.table, self.period = self.page.table, self.page.period
+
+    def ready(self):
+        return getattr(self.window, "workspace_ready", False)
+
+    def keys(self):
+        return unique_keys([row["metadata"]["orderNumber"] for row in self.page.rows])
+
+    def classic(self):
+        p = self.page
+        return [p.table, p.open_button, p.quote_button, p.report_button]
+
+    def has_more(self):
+        return self.page.has_more()
+
+    def more_button(self):
+        return self.page.more
+
+    def buttons(self):
+        p = self.page
+        return {"open": p.open_button, "primary": p.open_button, "document": p.quote_button, "edit": p.report_button}
+
+    def actions(self):
+        p = self.page
+        return {"primary": {"text": "주문 상세 보기  →", "enabled": p.open_button.isEnabled()},
+                "document": {"text": "공식견적서", "enabled": p.quote_button.isEnabled()},
+                "edit": {"text": "매출 보기", "enabled": p.report_button.isEnabled()}}
+
+    def filter(self, key):
+        self.page.period.set_key(key)
+
+    def act(self, name):
+        if name == "allPeriod":
+            self.page.period.set_key("all")
+        elif name == "more":
+            self.page.show_more()
+
+    def all_period(self):
+        return self.page.period.key == "all"
+
+    def header(self):
+        p = self.page
+        cards = []
+        for key, title in p.PERIODS:
+            count, amount = p.totals[key]
+            cards.append({"key": key, "title": f"{title}  ·  {count:,}건", "count": f"{amount:,}", "unit": "원", "note": "",
+                          "tone": DONE_TONE, "on": p.period.key == key})
+        searching = bool(p.search.text().strip())
+        return {"cards": cards, "chips": [], "summary": p.summary_text, "sortText": "",
+                "emptyTitle": "검색 결과가 없습니다" if searching else "아직 판매완료된 주문이 없습니다" if self.all_period() else "이 기간에는 판매완료 주문이 없습니다",
+                "emptyHint": "" if searching else "배송 · 송장에서 배송완료를 누르면 여기로 옮겨집니다."}
+
+    def rows(self):
+        result = []
+        for index, (row, key) in enumerate(zip(self.page.rows, self.keys())):
+            order = row["private"]["order"]
+            cell = lambda column: self.table.item(index, column).text()
+            result.append({**{k: v for k, v in person(order.get("customerName"), "").items() if k != "phone"}, "id": key,
+                           "ref": cell(0), "items": cell(4), "amount": cell(6), "date": "판매완료일  " + cell(1),
+                           "status": "판매완료", "tone": DONE_TONE, "extra": ""})
+        return result
+
+    def detail(self, index):
+        row = self.page.rows[index]
+        order, meta = row["private"]["order"], row["metadata"]
+        cell = lambda column: self.table.item(index, column).text()
+        address = " ".join(filter(None, (order.get("roadAddress"), order.get("detailAddress"))))
+        prepaid = bool(meta.get("isPrepaid"))
+        items = meta.get("items", [])
+        return {**person(order.get("customerName"), order.get("customerPhone")), "status": "판매완료", "tone": DONE_TONE,
+                "ref": cell(0) + "  ·  판매완료 " + cell(1),
+                "steps": [{"title": title, "state": "done"} for title in STAGES],
+                "kinds": f"{len(items):,}종 · {int(meta['totalQty']):,}주",
+                "items": [{**shown, "spec": spec} for shown, spec in zip(item_rows(items), sale_specifications(row))],
+                "infoTitle": "매출 · 배송",
+                "info": [["매출금액", cell(6), True],
+                         ["묘목 금액", won(meta["totalPrice"] - (meta.get("shippingFee", 0) if prepaid else 0)), False],
+                         ["택배비", SELLER_FREIGHT if seller_pays_freight(meta) else f"선불 {won(meta.get('shippingFee', 0))}" if prepaid else "후불", False],
+                         ["입금확인", date_text(time_value(meta.get("paidAt"), meta.get("purchasedAt"))), False],
+                         ["수령인", order.get("receiverName") or "—", False], ["배송지", address or "—", False],
+                         ["송장번호", cell(5), False]], "note": ""}
 
 
 class InquiryListAdapter(ListAdapter):

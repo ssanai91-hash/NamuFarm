@@ -7,7 +7,6 @@ Rectangle {
     color: "#15171A"
 
     // ---- Python에서 채우는 값 ----
-    property var chips: []          // [{key,title,on}]
     property var steps: []          // [{key,title,note,button,enabled}]
     property var rows: []           // [{id,name,initial,ref,address,qty,status,tone,tracking,chosen}]
     property var detail: ({})       // 한 건 선택
@@ -104,20 +103,6 @@ Rectangle {
         x: 6; anchors.top: stepRow.bottom; anchors.topMargin: 10
         width: root.leftWidth; height: 36 * root.k
         Row {
-            id: infoLeft
-            height: parent.height; spacing: 8
-            Repeater {
-                model: root.chips.length
-                Btn {
-                    required property int index
-                    readonly property var c: root.chips[index] || ({key: 0, title: "", on: false})
-                    height: infoLeft.height; width: textWidth + 28
-                    text: c.title; size: 15; tone: c.on ? "on" : "plain"
-                    onClicked: { root.settle(); namufarm.filter(c.key) }
-                }
-            }
-        }
-        Row {
             id: infoRight
             anchors.right: parent.right
             height: parent.height; spacing: 8
@@ -125,7 +110,7 @@ Rectangle {
             Btn { height: parent.height; width: textWidth + 28; text: "전체 선택"; size: 15; enabled: root.rows.length > 0; onClicked: root.act("selectAll") }
             Btn { height: parent.height; width: textWidth + 28; text: "선택 해제"; size: 15; enabled: root.chosenCount > 0; onClicked: root.act("clear") }
         }
-        T { anchors.left: infoLeft.right; anchors.leftMargin: 14; anchors.right: infoRight.left; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: root.summary; size: 14; color: root.soft }
+        T { anchors.left: parent.left; anchors.leftMargin: 4; anchors.right: infoRight.left; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: root.summary; size: 14; color: root.soft }
     }
 
     // ==================== 목록 ====================

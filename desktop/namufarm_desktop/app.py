@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 from . import notice
 from .api import DEFAULT_URL
 from .commerce import sale_number
-from .presentation import phone_text, date_text, phones_in_text
+from .presentation import completed_day, is_completed, phone_text, date_text, phones_in_text
 from .crypto import SellerKey
 from .domain import EDITABLE, NEXT, SEOUL, STATES, MAX_SAFE, profit, require
 from .errors import ConflictError, UserError
@@ -831,7 +831,7 @@ class MainWindow(QMainWindow):
         summary.setObjectName("card")
         summary_layout = QHBoxLayout(summary)
         summary_layout.setContentsMargins(16, 12, 16, 12)
-        title = QLabel("총 판매금액")
+        title = QLabel("총 매출")
         title.setObjectName("sectionTitle")
         summary_layout.addWidget(title)
         self.payment_summary = QLabel("0건")
@@ -842,9 +842,9 @@ class MainWindow(QMainWindow):
         self.report_total.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         summary_layout.addWidget(self.report_total)
         layout.addWidget(summary)
-        self.report_table = table(["날짜 / 기간", "판매 건수", "판매금액 합계"])
+        self.report_table = table(["날짜 / 기간", "판매완료", "매출금액"])
         self.report_table.set_column_layout(((0, 2, 230), (1, 1, 120), (2, 2, 180)))
-        self.report_table.set_empty_message("선택한 조건에 맞는 판매 기록이 없습니다.")
+        self.report_table.set_empty_message("선택한 조건에 맞는 판매완료 주문이 없습니다.")
         layout.addWidget(self.report_table, 1)
         self.report_search.textChanged.connect(self.refresh_payment_summary)
         self.report_period.changed.connect(self.report_period_changed)
@@ -877,12 +877,21 @@ class MainWindow(QMainWindow):
         phone_query = query.replace("-", "").replace(" ", "")
         unit = self.unit.currentData()
         buckets = {}
-        count = delivered_count = total = 0
-        for row in self.data.get("sales", []):
+        count = total = 0
+        waiting = [0, 0]
+        sales = self.data.get("sales", [])
+        if hasattr(self, "dashboard_sales_rows"):
+            sales, _duplicate = self.dashboard_sales_rows(sales)  # 판매완료 화면과 같은 목록으로 센다.
+        for row in sales:
             meta = row["metadata"]
-            if meta.get("status") not in ("입금확인", "구매확정", "배송확인", "배송완료", "판매완료"):
+            amount = meta["totalPrice"] + meta.get("taxAmount", 0)
+            if not is_completed(row):
+                # 매출은 배송완료(판매완료)된 주문만 센다. 입금됐지만 배송 전인 주문은 따로 보여 준다.
+                if meta.get("status") in ("입금확인", "구매확정", "배송확인"):
+                    waiting[0] += 1
+                    waiting[1] += amount
                 continue
-            day = first_date(meta.get("paidAt"), meta.get("purchasedAt"), meta.get("orderDate"))
+            day = completed_day(meta)
             if day is None or (start is not None and not start <= day <= end):
                 continue
             order = row["private"]["order"]
@@ -894,11 +903,9 @@ class MainWindow(QMainWindow):
                 continue
             period = day - timedelta(days=day.weekday()) if unit == "week" else day.replace(day=1) if unit == "month" else day
             bucket = buckets.setdefault(period, [0, 0])
-            amount = meta["totalPrice"] + meta.get("taxAmount", 0)
             bucket[0] += 1
             bucket[1] += amount
             count += 1
-            delivered_count += meta["status"] in ("배송완료", "판매완료")
             total += amount
         rows = []
         export_rows = []
@@ -910,14 +917,14 @@ class MainWindow(QMainWindow):
         for row in range(self.report_table.rowCount()):
             for column in range(3):
                 self.report_table.item(row, column).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.payment_summary.setText(f"{count:,}건 · 배송완료 {delivered_count:,}건")
+        self.payment_summary.setText(f"{count:,}건 · 배송 전 입금 {waiting[0]:,}건 {money(waiting[1])}")
         self.report_total.setText(money(total))
         self.report_export_data = {"period": self.report_period.description(), "unit": self.unit.currentText(),
                                    "query": self.report_search.text().strip(), "rows": export_rows,
                                    "count": count, "amount": total}
-        self.report_buckets, self.report_delivered = buckets, delivered_count
+        self.report_buckets, self.report_waiting = buckets, waiting
         self.report_summary.setText(
-            f"{self.report_period.description()} · 입금확인일 기준(이전 자료는 주문일) · 취소 제외\n"
+            f"{self.report_period.description()} · 판매완료(배송완료)일 기준 · 배송 전·취소 주문 제외\n"
             "주문 총금액 합계 · 선불 택배비 포함 / 후불 제외 · 주별은 월요일~일요일")
         if hasattr(self, "set_page_count") and getattr(self, "workspace_ready", False):
             self.set_page_count(self.PAGE_REPORTS, count)
@@ -961,7 +968,7 @@ class MainWindow(QMainWindow):
         subject = f"[나무팜] {report['unit']} 매출 집계 · {report['period']}"
         body = (f"나무팜 매출 집계 엑셀을 첨부합니다.\n\n조회 기간: {report['period']}\n집계 단위: {report['unit']}\n"
                 f"검색어: {report['query'] or '전체'}\n판매 건수: {report['count']:,}건\n판매금액 합계: {money(report['amount'])}\n\n"
-                "입금확인일 기준 · 선불 택배비 포함 / 후불 제외 · 취소 제외")
+                "판매완료(배송완료)일 기준 · 선불 택배비 포함 / 후불 제외")
         dialog = ReportEmailDialog(path, str(settings.value("salesReportSellerEmail", "") or ""), self,
                                    manager=self.manager, data=data, subject=subject, body=body)
         was_active = self.timer.isActive()

@@ -13,7 +13,7 @@ def write_sales_report(path, report):
         ["조회 기간", report["period"]],
         ["집계 단위", report["unit"]],
         ["검색어", report["query"] or "전체"],
-        ["집계 기준", "입금확인일 기준 · 선불 택배비 포함 / 후불 제외 · 취소 제외"],
+        ["집계 기준", "판매완료(배송완료)일 기준 · 선불 택배비 포함 / 후불 제외"],
         [], ["날짜 / 기간", "판매 건수", "판매금액 합계"],
         *report["rows"],
         ["합계", report["count"], report["amount"]],

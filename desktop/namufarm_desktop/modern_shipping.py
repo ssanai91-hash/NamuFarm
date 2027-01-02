@@ -13,7 +13,7 @@ from .modern_lists import item_rows, person, unique_keys
 from .modern_ui import QQuickWidget, _load
 from .presentation import date_text, time_value
 
-TONES = {"송장 발급 대기": "#F3C377", "출고 대기": "#C8B9FC", "배송완료": "#9DDFB4", "입금확인": "#9DDFB4"}
+TONES = {"송장 발급 대기": "#F3C377", "출고 대기": "#C8B9FC", "입금확인": "#9DDFB4"}
 
 
 class ShippingBridge(QObject):
@@ -27,10 +27,6 @@ class ShippingBridge(QObject):
     @Slot(str, str)
     def pick(self, key, mode):
         self._later(lambda: self.page.pick(key, mode))
-
-    @Slot(int)
-    def filter(self, index):
-        self._later(lambda: self.window.shipping_filter.setCurrentIndex(index))
 
     @Slot(str)
     def setTracking(self, value):
@@ -122,16 +118,14 @@ class ModernShipping(QWidget):
         info = ([["주문자", buyer]] if buyer and receiver and buyer != receiver else []) + [
                 ["배송지", (f"({zip_no}) " if zip_no else "") + (cell(3) or "주소 없음")],
                 ["택배비", SELLER_FREIGHT if seller_pays_freight(meta) else f"선불 {money(meta.get('shippingFee', 0))}" if meta.get("isPrepaid") else "후불(착불)"],
-                ["결제금액", cell(8)]]
-        if cell(7) != "—":
-            info.append(["배송완료일", cell(7)])
+                ["결제금액", cell(7)]]
         items = meta.get("items", [])
         return {**person(order.get("receiverName") or order.get("customerName"), order.get("customerPhone")),
                 "status": cell(5), "tone": TONES.get(cell(5), "#C7D0D7"),
                 "ref": self.number(row) + "  ·  입금 " + date_text(time_value(meta.get("paidAt"), meta.get("purchasedAt"))),
                 "info": info, "kinds": f"{len(items):,}종", "items": item_rows(items), "note": customer_note(order),
                 "hint": "실제 배송이 끝난 뒤 눌러주세요" if w.shipping_complete.isEnabled() else
-                        "" if cell(5) == "배송완료" else "송장번호를 등록하면 배송완료를 누를 수 있어요"}
+                        "송장번호를 등록하면 배송완료를 누를 수 있어요"}
 
     @staticmethod
     def number(row):
@@ -155,8 +149,6 @@ class ModernShipping(QWidget):
         status = w.shipping_status.text()
         detail = self.detail(chosen[0]) if count == 1 else {}
         values = {
-            "chips": [{"key": i, "title": w.shipping_filter.itemText(i), "on": w.shipping_filter.currentIndex() == i}
-                      for i in range(w.shipping_filter.count())],
             "steps": [
                 {"key": "export", "title": "출고 자료", "note": "고른 주문을 로젠 양식으로", "enabled": w.export_button.isEnabled(),
                  "button": f"로젠 XLS 저장 ({count}건)" if count else "로젠 XLS 저장"},
@@ -177,7 +169,7 @@ class ModernShipping(QWidget):
 
     def classic(self):
         w = self.window
-        return [w.shipping_filter, w.shipping_filter_summary, w.shipping_logen_button, w.shipping_table, w.shipping_status,
+        return [w.shipping_filter_summary, w.shipping_logen_button, w.shipping_table, w.shipping_status,
                 w.shipping_prepare_label, w.shipping_select_all, w.shipping_select_none, w.shipping_panel]
 
     def page_index(self):

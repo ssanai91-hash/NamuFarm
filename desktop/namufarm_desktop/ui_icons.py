@@ -12,6 +12,7 @@ PATHS = {
     "namufarm_tree": '<path d="M7 20h10M10 20c5.5-2.5.8-6.4 3-10M9.5 9.4C8.4 8.6 7.9 7.5 7.5 6c-2.8 0-5 2-5 4.5 0 3 3.5 5 7.5 3M13 10c0-5 3-8 8-8 0 5-3 8-8 8Z"/>',
     "requests": '<path d="M6 3h9l4 4v14H5V3h1zm8 0v5h5M8 12h8M8 16h5"/>',
     "confirmed": '<path d="M6 3h9l4 4v14H5V3h1zm8 0v5h5m-11 7 3 3 5-6"/>',
+    "completed": '<path d="M4 4h16v16H4zM8 12l3 3 5-6"/>',
     "orders": '<path d="M4 7h16v14H4zM8 7V5a4 4 0 0 1 8 0v2M8 12h8M8 16h5"/>',
     "shipping": '<path d="M3 5h11v12H3zM14 9h4l3 4v4h-7M18 9v4h3"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     "reports": '<path d="M4 3v18h17M8 17v-5M13 17V7M18 17v-8"/>',

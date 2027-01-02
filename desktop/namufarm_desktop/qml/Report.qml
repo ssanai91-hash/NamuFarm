@@ -9,7 +9,8 @@ Rectangle {
     // ---- Python에서 채우는 값 ----
     property string total: "0원"
     property string orders: "0"
-    property string delivered: "0"
+    property string waiting: "0"
+    property string waitingAmount: ""
     property string period: ""
     property string basis: ""
     property var units: []          // [{key,title,on}]
@@ -46,9 +47,9 @@ Rectangle {
         x: 6; y: 8; width: parent.width - 12; height: (root.low ? 92 : 122) * root.k
         spacing: 14
         readonly property real small: Math.max(190 * root.k, (width - 28) * 0.24)
-        Stat { width: cards.width - 2 * (cards.small + 14); title: "총 판매금액"; value: root.total; note: root.period; big: true; tone: "#C8B9FC" }
-        Stat { width: cards.small; title: "판매 건수"; value: root.orders; unit: "건"; note: "입금확인 이후"; tone: "#E4E8EB" }
-        Stat { width: cards.small; title: "배송완료"; value: root.delivered; unit: "건"; note: "판매 건수 중"; tone: "#9DDFB4" }
+        Stat { width: cards.width - 2 * (cards.small + 14); title: "총 매출"; value: root.total; note: root.period; big: true; tone: "#C8B9FC" }
+        Stat { width: cards.small; title: "판매완료"; value: root.orders; unit: "건"; note: "내역 보기 →"; tone: "#E6E08A"; link: true; onClicked: namufarm.completed() }
+        Stat { width: cards.small; title: "배송 전 입금"; value: root.waiting; unit: "건"; note: root.waitingAmount; tone: "#9DDFB4" }
     }
 
     // ==================== 그래프 ====================
@@ -58,7 +59,7 @@ Rectangle {
         anchors.bottom: parent.bottom; anchors.bottomMargin: 6
         width: parent.width - root.sideWidth - 26
         radius: 18; color: "#1A1D21"; border.color: "#2C333B"
-        T { id: chartTitle; x: 20; y: 20; text: "기간별 판매금액"; size: 18; font.bold: true; color: root.ink }
+        T { id: chartTitle; x: 20; y: 20; text: "기간별 매출"; size: 18; font.bold: true; color: root.ink }
         T { anchors.left: chartTitle.right; anchors.leftMargin: 12; anchors.right: unitRow.left; anchors.rightMargin: 12; anchors.verticalCenter: chartTitle.verticalCenter; text: root.chartNote; size: 14; color: root.soft }
         Row {
             id: unitRow
@@ -298,12 +299,15 @@ Rectangle {
         property string note: ""
         property color tone: "#FFFFFF"
         property bool big: false
+        property bool link: false
+        signal clicked()
         height: cards.height; radius: 16
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.tint("#262C33", root.tint(tone, big ? 0.22 : 0.08)) }
             GradientStop { position: 1; color: Qt.tint("#1C2024", root.tint(tone, big ? 0.06 : 0.02)) }
         }
-        border.color: root.tint(tone, big ? 0.5 : 0.28)
+        border.color: root.tint(tone, big ? 0.5 : statArea.containsMouse ? 0.75 : 0.28)
+        MouseArea { id: statArea; anchors.fill: parent; enabled: parent.link; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
         T { id: statTitle; x: 20; y: root.low ? 12 : 16; text: title; size: 16; font.bold: true; color: "#D3DADF" }
         T { anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: statTitle.verticalCenter; width: Math.min(implicitWidth, parent.width - statTitle.width - 50); text: note; size: 14; color: root.soft }
         Row {
