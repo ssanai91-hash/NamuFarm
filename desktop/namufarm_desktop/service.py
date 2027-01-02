@@ -20,10 +20,11 @@ from .sales_workspace import SalesWorkspace
 from .sold_numbers import SoldNumbers
 from .quote_versions import QuoteVersions, quote_version
 from .server_first import ServerFirst, serialized
+from .lan_quote import LanQuoteDelivery
 from .quote_receive import QuoteReceive, ReceivedRequests
 
 
-class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorkspace):
+class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorkspace, LanQuoteDelivery):
     def __init__(self, vault, api=None):
         self._server_lock = threading.RLock()
         self.vault = vault
@@ -787,6 +788,7 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
         content_hash = hashlib.sha256(canonical(fields).encode("utf-8")).hexdigest()
         pending = state.get("pendingDelivery")
         if pending:
+            require(pending.get("mode") != "lan", "휴대폰 발송 결과를 먼저 확인해주세요.")
             require((pending.get("channel"), pending.get("recipient"), pending.get("contentHash")) ==
                     (channel, recipient, content_hash), "이전 발송 결과를 먼저 확인해주세요.")
             require(pending.get("startedAt", 0) > now_ms() - 30 * 86400000,
@@ -857,9 +859,11 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
         return self._save_delivery_state(identifier, channel, state, payment)
 
     def check_quote_delivery(self, identifier, channel, *, payment=False):
-        self._require_delivery_server()
         state = self._delivery_state(identifier, channel, payment)
         pending = state.get("pendingDelivery")
+        if pending and pending.get("mode") == "lan":
+            return self.check_lan_delivery(identifier, channel, payment=payment)
+        self._require_delivery_server()
         require(pending and pending.get("channel") == channel, "확인할 발송 번호가 없습니다.")
         result = self.api.call("quote_delivery_status", deliveryId=pending["id"])
         if result.get("found") is False:
@@ -883,6 +887,7 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
         state = self._delivery_state(identifier, channel, payment)
         pending = state.get("pendingDelivery")
         require(pending and pending.get("channel") == channel, "해제할 발송 번호가 없습니다.")
+        require(pending.get("mode") != "lan", "휴대폰에서 발송 여부를 확인하고 결과 확인을 눌러주세요.")
         scope = "sales_report_delivery" if channel == "report_email" else "payment_delivery" if payment else "quote_delivery"
         item = next((r for r in self.pending_items() if r["kind"] == "delivery" and r["scope"] == scope
                      and r["identifier"] == identifier), None)

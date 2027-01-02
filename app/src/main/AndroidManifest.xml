@@ -14,6 +14,9 @@
     <uses-feature android:name="android.hardware.telephony.messaging" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <queries>
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="mailto" /></intent>
@@ -37,6 +40,15 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/quote_file_paths" />
         </provider>
+        <service android:name=".phone.LanDeliveryService" android:exported="false"
+            android:foregroundServiceType="connectedDevice" android:stopWithTask="false" />
+        <receiver android:name=".phone.LanDeliveryRestartReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <activity android:name=".phone.LanDeliveryActivity" android:exported="false" android:launchMode="singleTask" android:label="PC 문자·메일 연결" />
         <activity
             android:name=".phone.WebsiteCallSettingsActivity"
             android:exported="false"

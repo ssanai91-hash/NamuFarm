@@ -1,5 +1,5 @@
 """Shared recovery controls for quote/payment/report sends; no automatic resend."""
-from PySide6.QtCore import Slot
+from PySide6.QtCore import Slot, QTimer
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
 
@@ -7,6 +7,12 @@ class DeliveryRecoveryTools:
     def setup_delivery_recovery(self, actions, channel):
         self.delivery_channel = channel
         self.status_task = None
+        self.lan_status_timer = QTimer(self)
+        self.lan_status_timer.setSingleShot(True)
+        self.lan_status_timer.setInterval(3000)
+        self.lan_status_timer.timeout.connect(self.poll_lan_delivery)
+        self.lan_poll_id = ""
+        self.lan_poll_count = 0
         if not hasattr(self, 'check_button'):
             self.check_button = QPushButton('결과 확인')
             self.check_button.setEnabled(False)
@@ -37,6 +43,7 @@ class DeliveryRecoveryTools:
         self.delivery_state = self.recovery_state()
         pending = self.delivery_state.get('pendingDelivery')
         if not pending:
+            self.lan_status_timer.stop()
             return False
         self.send_button.setEnabled(False)
         self.message.setEnabled(False)
@@ -55,10 +62,32 @@ class DeliveryRecoveryTools:
         self.cancel_button.setEnabled(True)
         same_channel = pending.get('channel') == self.delivery_channel
         self.check_button.setEnabled(same_channel and not self.profile_task and not self.send_task and not self.status_task)
-        self.dismiss_button.setVisible(allow_dismiss and same_channel)
-        self.status.setText('결과 불명 · 결과 확인 필요' if same_channel else
+        lan = pending.get("mode") == "lan"
+        self.dismiss_button.setVisible(allow_dismiss and same_channel and not lan)
+        if lan and same_channel and pending.get("phase") == "handoff":
+            if pending.get("id") != self.lan_poll_id:
+                self.lan_poll_id = pending.get("id")
+                self.lan_poll_count = 0
+            if self.lan_poll_count < 20 and not self.lan_status_timer.isActive():
+                self.lan_status_timer.start()
+        else:
+            self.lan_status_timer.stop()
+        self.status.setText(('휴대폰에서 실제 발송 확인 · 결과 자동 확인 중' if lan else '결과 불명 · 결과 확인 필요') if same_channel else
                             '이전 발송 결과를 먼저 확인해주세요. 해당 문자/메일 창에서 결과 확인을 눌러주세요.')
         return True
+
+    def poll_lan_delivery(self):
+        pending = self.recovery_state().get("pendingDelivery") or {}
+        if (pending.get("mode"), pending.get("phase"), pending.get("id"), pending.get("channel")) != (
+                "lan", "handoff", self.lan_poll_id, self.delivery_channel):
+            return
+        if self.lan_poll_count >= 20:
+            return
+        if self.profile_task or self.send_task or self.status_task:
+            self.lan_status_timer.start()
+            return
+        self.lan_poll_count += 1
+        self.check_uncertain_delivery()
 
     def check_uncertain_delivery(self, checked=False):
         if not self.manager or self.profile_task or self.send_task or self.status_task:
@@ -67,6 +96,7 @@ class DeliveryRecoveryTools:
         if not pending or pending.get('channel') != self.delivery_channel:
             return
         from .app import Task
+        self.lan_status_timer.stop()
         self.check_button.setEnabled(False)
         self.dismiss_button.setEnabled(False)
         self.status.setText('발송 결과 확인 중')
@@ -85,8 +115,11 @@ class DeliveryRecoveryTools:
             task.deleteLater()
         self.dismiss_button.setEnabled(True)
         if self.restore_uncertain_delivery(allow_dismiss=not error):
-            self.status.setText('서버 처리 결과를 확인하지 못했습니다.' + (' ' + error if error else
-                                ' SOLAPI 발송내역/보낸편지함을 확인해주세요.'))
+            if (self.recovery_state().get('pendingDelivery') or {}).get('mode') == 'lan':
+                self.status.setText('휴대폰에서 발송 여부를 확인해주세요.' + (' ' + error if error else (' · 자동 확인 중' if self.lan_poll_count < 20 else ' · 결과 확인을 다시 눌러주세요.')))
+            else:
+                self.status.setText('서버 처리 결과를 확인하지 못했습니다.' + (' ' + error if error else
+                                    ' SOLAPI 발송내역/보낸편지함을 확인해주세요.'))
             return
         if error:
             # The journal may have resolved SENT before a carrier-status lookup failed.

@@ -258,6 +258,8 @@ class ServerFirst:
             saved = self.vault.preference(scope, {}) or {}
             states = {"report": copy.deepcopy(saved)} if scope == "sales_report_delivery" else copy.deepcopy(saved)
             state = states[identifier]
+            require((state.get("pendingDelivery") or {}).get("mode") != "lan",
+                    "휴대폰 발송은 휴대폰에서 실제 발송 여부를 확인한 뒤 결과 확인을 눌러주세요.")
             state.pop("pendingDelivery", None)
             state["adminReviewedAt"] = now_ms()
             state["deliveryResolution"] = "admin_archived"

@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         com.example.namufarm.phone.WebsiteCallService.resumeIfEnabled(this)
+        com.example.namufarm.phone.LanDeliveryService.resumeIfEnabled(this)
         quoteViewModel?.checkForChanges()
     }
 }

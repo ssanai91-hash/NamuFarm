@@ -160,6 +160,9 @@ internal fun DashboardScreen(inbox: InitialQuoteUiState, inquiry: CustomerInquir
                 Modifier.weight(1f)) { onOpen("direct-quote") }
             DashboardShortcut("저장 견적", Modifier.weight(1f)) { onOpen("saved-quotes") }
         }
+        DashboardShortcut("PC 문자·메일 연결", Modifier.fillMaxWidth()) {
+            context.startActivity(android.content.Intent(context, com.example.namufarm.phone.LanDeliveryActivity::class.java))
+        }
         Text("입금 대기는 확정된 웹 견적 기준", color = NamuColors.dashboardMuted, fontSize = 12.sp)
     }
 }

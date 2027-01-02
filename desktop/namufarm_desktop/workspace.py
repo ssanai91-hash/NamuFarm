@@ -32,6 +32,8 @@ from .commerce import (ISSUER, new_draft, new_manual_draft, draft_amounts, valid
 from .domain import SEOUL, profit, require
 from .errors import UserError
 from .delivery_recovery import DeliveryRecoveryTools
+from .lan_delivery_ui import choose_phone_route
+from .lan_monitor import PhoneMonitor
 from .shipping_excel import shipping_xls, parse_tracking_xls, export_orders, UPLOAD_SHEET
 from .nursery_ui import NurseryPage, DigitalClock
 from .inquiry_ui import InquiryPage
@@ -2632,16 +2634,10 @@ class QuoteSmsDialog(DeliveryRecoveryTools, QDialog):
     def load_profile(self):
         if self.restore_uncertain_delivery():
             return
-        self.status.setText("문자 전송 준비 중")
-        if not self.manager:
-            self.sender_phone.setText("PC 연결 필요")
-            self.status.setText("문자 전송 준비 실패 · PC를 서버에 연결해주세요.")
-            return
-        self.send_button.setEnabled(False)
-        task = Task(self.manager.sms_profile, None, self)
-        self.profile_task = task
-        task.completed.connect(self.profile_loaded)
-        task.start()
+        self.sender_phone.setText("휴대폰 Wi-Fi 우선")
+        self._sender_ready = bool(self.manager)
+        self.recipient_changed()
+        self.status.setText("휴대폰 Wi-Fi 우선 · 연결 실패 시 SOLAPI 선택 가능" if self.manager else "PC 연결 필요")
 
     @Slot(object, str, bool)
     def profile_loaded(self, value, error, conflict):
@@ -2686,6 +2682,9 @@ class QuoteSmsDialog(DeliveryRecoveryTools, QDialog):
             self.status.setText("문자 전송 준비 실패 · " + str(error))
             self.recipient_phone.setFocus()
             return
+        route = choose_phone_route(self, self.manager, "sms")
+        if route is None:
+            return
         self.status_timer.stop()
         self.poll_count = 0
         self.success_confirmed = False
@@ -2698,7 +2697,12 @@ class QuoteSmsDialog(DeliveryRecoveryTools, QDialog):
         self.status.setText("문자 전송 중")
         send = self.manager.send_payment_sms if self.payment_notice else self.manager.send_quote_sms
         # The override changes only this dispatch, not the saved customer/quote fingerprint.
-        task = Task(lambda: send(self.draft, message, recipient_phone=recipient), None, self)
+        def server_send():
+            profile = self.manager.sms_profile()
+            require(profile.get("configured") and profile.get("senderPhone"), "SOLAPI 발신 설정을 확인해주세요.")
+            return send(self.draft, message, recipient_phone=recipient)
+        task = Task((lambda: self.manager.send_lan_quote(self.draft, "sms", message,
+                    recipient_phone=recipient, payment=self.payment_notice)) if route == "lan" else server_send, None, self)
         self.send_task = task
         task.completed.connect(self.sms_sent)
         task.start()
@@ -3001,17 +3005,12 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
     def load_profile(self):
         if self.restore_uncertain_delivery():
             return
-        self.status.setText("메일 전송 준비 중")
-        if not self.manager:
-            self.status.setText("메일 전송 준비 실패 · PC를 서버에 연결해주세요.")
-            return
-        self.send_button.setEnabled(False)
-        task = Task(self.manager.email_profile, None, self)
-        self.profile_task = task
-        # Connect directly to a QObject slot. A lambda here can run in the worker
-        # thread in PySide, which makes subsequent widget access unsafe.
-        task.completed.connect(self.profile_loaded)
-        task.start()
+        self.sender_email.setText("휴대폰 Wi-Fi 우선")
+        ready = bool(self.manager and self.recipient_email.text().strip())
+        self.send_button.setEnabled(ready)
+        if self.attachment_check is not None:
+            self.attachment_check.setEnabled(ready)
+        self.status.setText("휴대폰 Wi-Fi 우선 · 연결 실패 시 기존 Gmail 선택 가능" if ready else "고객 이메일과 PC 연결을 확인해주세요.")
 
     @Slot(object, str, bool)
     def profile_loaded(self, value, error, conflict):
@@ -3071,6 +3070,9 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
             return
         if not self.manager or self.profile_task or self.send_task or self.status_task or self.success_confirmed or self.restore_uncertain_delivery():
             return
+        route = choose_phone_route(self, self.manager, "email")
+        if route is None:
+            return
         self.subject.setEnabled(False)
         self.message.setEnabled(False)
         self.send_button.setEnabled(False)
@@ -3080,12 +3082,14 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
         attachment = self.attachment_path if self.attachment_check is not None and self.attachment_check.isChecked() else None
         if self.attachment_check is not None:
             self.attachment_check.setEnabled(False)
+        def server_send():
+            profile = self.manager.email_profile()
+            require(profile.get("senderEmail", "").lower() == self.SENDER_EMAIL.lower() and
+                    profile.get("remainingDailyQuota", 0) > 0, "Gmail 발신 설정과 전송 한도를 확인해주세요.")
+            return self.manager.send_quote_email(self.draft, subject, plain, html, attachment_path=attachment)
         task = Task(
-            lambda: self.manager.send_quote_email(
-                self.draft, subject, plain, html,
-                attachment_path=attachment,
-            ),
-            None, self
+            (lambda: self.manager.send_lan_quote(self.draft, "email", plain, subject=subject, attachment_path=attachment))
+            if route == "lan" else server_send, None, self
         )
         self.send_task = task
         # Keep status-log updates and dialog results on the GUI thread.
@@ -3120,10 +3124,10 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
             self.status.setText("메일 전송 결과 확인 필요 · 응답을 확인하지 못했습니다. 전송 내역을 확인해주세요.")
             return
         self.delivery_state = dict(value.get("delivery") or {})
-        self.sender_email.setText(self.SENDER_EMAIL)
+        self.sender_email.setText(self.delivery_state.get("senderEmail") or self.SENDER_EMAIL)
         attached = bool(value.get("attachmentName"))
         self.success_confirmed = True
-        self.status.setText("메일 전송 성공" + (" · 공식견적서 첨부 완료" if attached else ""))
+        self.status.setText("메일 전송 성공" + (" · 휴대폰에서 발송 확인" if self.delivery_state.get("senderEmail") == "연결 휴대폰" else "") + (" · 공식견적서 첨부" if attached else ""))
         self.subject.setReadOnly(True)
         self.subject.setEnabled(True)
         self.message.setReadOnly(True)
@@ -3137,7 +3141,7 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
         self.check_button.setEnabled(False)
         if state.get("deliveryResolution") == "sent":
             # Recovery confirms the send, not the currently displayed PDF selection.
-            self.email_sent({"delivery": state}, "", False)
+            self.email_sent({"delivery": state, "attachmentName": state.get("lanAttachmentName", "") if state.get("senderEmail") == "연결 휴대폰" else ""}, "", False)
         else:
             self.subject.setEnabled(True)
             self.message.setEnabled(True)
@@ -4339,6 +4343,10 @@ class SellerWindow(MainWindow):
         header.addWidget(self.page_count_number)
         header.addWidget(self.page_count_unit)
         header.addStretch(1)
+        self.phone_connection_button = button("휴대폰 등록", self.configure_phone_connection)
+        self.phone_connection_button.setObjectName("syncSecondary")
+        header.addWidget(self.phone_connection_button)
+        self.phone_monitor = PhoneMonitor(self, self.phone_connection_button)
         self.sync_button.setText("견적 가져오기 F5")
         self.sync_button.setObjectName("syncSecondary")
         self.sync_button.setToolTip("견적요청·확정견적만 서버 원본으로 갱신합니다. 판매·문의·관리자료는 전체 동기화를 이용하세요. · F5")
@@ -4477,6 +4485,13 @@ class SellerWindow(MainWindow):
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.refresh_workspace()
         self.update_controls()
+
+    def configure_phone_connection(self):
+        if not self.manager:
+            QMessageBox.information(self, "휴대폰 연결", "먼저 PC 로컬 보관함을 열어주세요.")
+            return
+        choose_phone_route(self, self.manager, "sms", configure_only=True)
+        self.phone_monitor.refresh()
 
     def configure_page_actions(self):
         self.page_action_widgets = {
