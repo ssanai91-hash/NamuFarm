@@ -1,0 +1,238 @@
+"""V2 QML 견적 작업대(시범). 기존 QuoteDialog 위에 덮는 화면이며 업무 로직을 갖지 않는다.
+
+- 값의 기준은 항상 QuoteDialog의 기존 입력칸이다. QML 입력은 즉시 그 칸에 들어가고,
+  계산·검증·임시저장·PDF·문자·메일·견적완료는 기존 버튼/함수를 그대로 거친다.
+- 그래서 작성 중 언제든 입력을 잃지 않고 기존 화면으로 되돌릴 수 있다(detach).
+- 접수 요청·직접 작성 견적의 작성 화면에만 쓴다. 확정견적 확인·품목 수정 창은 기존 화면이다.
+"""
+from PySide6.QtCore import QObject, Qt, QTimer, Slot
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QApplication, QFrame
+
+from .modern_ui import QQuickWidget, _load
+from .presentation import phone_text
+
+FIELD_SPECS = (("customerName", "고객명", "고객명"), ("customerPhone", "연락처", "010-1234-5678"),
+               ("customerEmail", "이메일", "메일 받을 주소"), ("requestRegion", "지역", "지역"))
+COL_SPECIES, COL_QUANTITY, COL_AMOUNT, COL_NUMBER, COL_SPEC = 0, 1, 2, 4, 5
+
+
+class WorkbenchBridge(QObject):
+    def __init__(self, overlay):
+        super().__init__(overlay)
+        self.overlay, self.dialog = overlay, overlay.dialog
+
+    def _later(self, action):
+        # 확인창·발송창(모달)은 QML 클릭 처리가 끝난 뒤에 연다.
+        QTimer.singleShot(0, self, lambda: self.overlay.run(action))
+
+    # ---- 입력: 바로 기존 입력칸에 넣는다 ----
+    @Slot(str, str)
+    def setField(self, key, value):
+        field = self.dialog.fields.get(key)
+        if field is not None and field.text() != value:
+            field.setText(value)
+
+    @Slot(int, str, str)
+    def setItem(self, row, name, value):
+        items = self.dialog.items
+        if not 0 <= row < items.rowCount():
+            return
+        if name == "species":
+            editor = items.cellWidget(row, COL_SPECIES).input
+            if editor.text() != value:
+                editor.setText(value)
+        elif name == "price":
+            editor = self.dialog.unit_price_editor(row)
+            if editor.text() != value:
+                editor.input.setText(value)
+        else:
+            cell = items.item(row, COL_QUANTITY if name == "quantity" else COL_SPEC)
+            if cell.text() != value:
+                cell.setText(value)
+
+    @Slot(str)
+    def setNote(self, value):
+        if self.dialog.note.toPlainText() != value:
+            self.dialog.note.setPlainText(value)
+
+    @Slot(str)
+    def setFee(self, value):
+        if self.dialog.shipping_fee.text() != value:
+            self.dialog.shipping_fee.setText(value)
+
+    @Slot(bool)
+    def setPrepaid(self, prepaid):
+        (self.dialog.shipping_prepaid if prepaid else self.dialog.shipping_cod).setChecked(True)
+
+    @Slot(int, int)
+    def stepPrice(self, row, direction):
+        if 0 <= row < self.dialog.items.rowCount():
+            editor = self.dialog.unit_price_editor(row)
+            (editor.plus if direction > 0 else editor.minus).click()
+
+    # ---- 줄 단위 동작: 누른 순간의 칸을 기억해 줄 번호가 바뀌어도 다른 줄을 건드리지 않는다 ----
+    @Slot(int)
+    def removeItem(self, row):
+        cell = self.dialog.items.item(row, COL_NUMBER)
+
+        def remove():
+            current = self.dialog.items.row(cell) if cell is not None else -1
+            if current >= 0:
+                self.dialog.items.setCurrentCell(current, COL_SPECIES)
+                self.dialog.remove_item()
+        self._later(remove)
+
+    @Slot(int)
+    def pick(self, row):
+        cell = self.dialog.items.item(row, COL_SPECIES)
+        self._later(lambda: self.dialog.choose_quote_species(cell)
+                    if cell is not None and self.dialog.items.row(cell) >= 0 else None)
+
+    @Slot(str)
+    def act(self, name):
+        dialog = self.dialog
+        if name == "copy":
+            QApplication.clipboard().setText(phone_text(dialog.draft.get("customerPhone")))
+            return
+        buttons = {"add": dialog.add_item_button, "save": dialog.save_working_button, "close": dialog.close_button,
+                   "generate": dialog.generate_quote_button, "preview": dialog.preview_quote_button,
+                   "sms": dialog.sms_button, "mail": dialog.email_button, "finish": dialog.confirm_button}
+        if name == "classic":
+            self._later(self.overlay.detach)
+        elif name == "add":
+            self._later(self.overlay.add_item)
+        elif name in buttons:
+            self._later(buttons[name].click)  # 기존 활성 조건을 그대로 따른다.
+
+
+class WorkbenchOverlay(QQuickWidget if QQuickWidget is not None else QObject):
+    def __init__(self, dialog, on_graphics_error=None):
+        super().__init__(dialog)
+        self.dialog, self._shown, self.active = dialog, {}, False
+        self.setClearColor(QColor("#15171A"))
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.bridge = WorkbenchBridge(self)
+        self.rootContext().setContextProperty("namufarm", self.bridge)
+        self.hide()  # 준비가 끝나기 전 실패하면 숨은 채로 남아 기존 화면을 가리지 않는다.
+        self.root = _load(self, "Workbench.qml")
+        self.root.setProperty("large", bool(QApplication.instance().property("namufarmLargeFont")))
+        self.classic = [dialog.findChild(QFrame, "workbenchHeader"), dialog.customer_scroll,
+                        dialog.workbench_scroll, dialog.workbench_footer]
+        if any(widget is None for widget in self.classic):
+            raise RuntimeError("작업대 구성을 확인하지 못했습니다.")
+        self._push(self.snapshot())  # 표시할 수 없는 자료면 여기서 실패해 기존 화면을 그대로 쓴다.
+        for widget in self.classic:
+            widget.hide()
+        dialog.layout().setStretch(1, 0)  # 숨긴 기존 본문이 세로 공간을 차지하지 않게
+        dialog.layout().addWidget(self, 1)
+        self.show()
+        self.active = True
+        self.sceneGraphError.connect(lambda error, detail: QTimer.singleShot(0, self, self.detach))
+        if on_graphics_error is not None:
+            self.sceneGraphError.connect(on_graphics_error)
+        # 발송 결과·PDF·저장 상태처럼 여러 곳에서 바뀌는 표시는 짧은 주기로 비교해 바뀐 것만 넘긴다.
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.sync)
+        self._timer.start(150)
+        dialog.finished.connect(self._timer.stop)
+        self.setFocus()
+        QTimer.singleShot(0, self, self.root.focusFirst)
+
+    def run(self, action):
+        if not self.active:
+            return
+        action()
+        self.sync()
+
+    def add_item(self):
+        before = self.dialog.items.rowCount()
+        self.dialog.add_item_button.click()
+        self.sync()
+        self.setFocus()
+        if self.dialog.items.rowCount() > before:
+            QTimer.singleShot(0, self, lambda: self.root.focusRow(before))
+
+    def detach(self):
+        """입력값은 기존 칸에 모두 들어 있으므로 화면만 바꾼다."""
+        if not self.active:
+            return
+        self.active = False
+        self._timer.stop()
+        self.hide()
+        for widget in self.classic:
+            widget.show()
+        self.dialog.layout().setStretch(1, 1)
+        self.dialog._workbench_fit_timer.start(0)
+
+    def sync(self):
+        if not self.active:
+            return
+        try:
+            self._push(self.snapshot())
+        except Exception:  # 표시 실패가 작성 중인 견적을 막지 않도록 기존 화면으로 돌아간다.
+            self.detach()
+
+    def _push(self, values):
+        for name, value in values.items():
+            if name not in self._shown or self._shown[name] != value:
+                self._shown[name] = value
+                self.root.setProperty(name, value)
+
+    def _problem(self, rows):
+        """합계를 낼 수 없을 때 어디를 채워야 하는지 알려 준다(표시만)."""
+        if not rows:
+            return "묘목을 추가해주세요"
+        for index, row in enumerate(rows, 1):
+            for key, text in (("species", "묘목명을"), ("quantity", "수량을"), ("price", "판매 단가를")):
+                if not row[key].strip() or (key == "quantity" and not row[key].strip("0")):
+                    return f"{index}번 {text} 입력해주세요"
+        return self.dialog.total.text()
+
+    def snapshot(self):
+        dialog, draft = self.dialog, self.dialog.draft
+        items = dialog.items
+        rows = [{"species": items.item(row, COL_SPECIES).text(), "spec": items.item(row, COL_SPEC).text(),
+                 "quantity": items.item(row, COL_QUANTITY).text(), "price": dialog.unit_price_editor(row).text(),
+                 "amount": items.item(row, COL_AMOUNT).text()} for row in range(items.rowCount())]
+        fields = [{"key": key, "title": title, "hint": hint, "value": dialog.fields[key].text(),
+                   "max": dialog.fields[key].maxLength()} for key, title, hint in FIELD_SPECS if key in dialog.fields]
+        name = (dialog.fields["customerName"].text() if fields else draft.get("customerName") or "").strip()
+        info = [["수신방법", "문자 / 메일", False]] if fields else [
+            ["수신인" if title == "견적서 수신인" else title.replace(" ", ""), value.text(), False] for title, value in dialog.customer_values.items()
+            if title not in ("연락처", "견적번호")]
+        reference = str(draft.get("requestReceiptNumber") or "")
+        invalid = bool(dialog.total.property("invalid"))
+        formal = bool(draft.get("formalQuoteRequested"))
+
+        def channel(button, badge):
+            return {"status": badge.text(), "state": str(badge.property("state") or "idle"), "enabled": button.isEnabledTo(dialog)}
+        return {
+            "head": {"title": "견적 작업대", "name": name or ("새 견적" if fields else "고객명 없음"), "initial": name[:1] or "고",
+                     "reference": "직접 작성" if fields else reference or "접수번호 없음",
+                     "saveText": dialog.working_save_status.text(), "phone": phone_text(draft.get("customerPhone"))},
+            "info": info, "fields": fields, "rows": rows,
+            "itemCount": dialog.workbench_items_count.text(), "canAdd": dialog.add_item_button.isEnabledTo(dialog),
+            "doc": {"formal": "직접 작성" if fields else "고객 요청" if formal else "요청 없음", "requested": formal and not fields,
+                    "file": dialog.quote_file_label.text(), "ready": bool(dialog.generated_quote_path),
+                    "generate": "다시 만들기" if dialog.generated_quote_path else "견적서 만들기",
+                    "preview": dialog.preview_quote_button.isEnabledTo(dialog)},
+            "ship": {"prepaid": dialog.shipping_prepaid.isChecked(), "fee": dialog.shipping_fee.text()},
+            "hasOriginal": bool(dialog.simple_request), "original": str(draft.get("requestNote") or ""),
+            "note": dialog.note.toPlainText(),
+            "total": {"text": self._problem(rows) if invalid else dialog.total.text(),
+                      "detail": "" if invalid else dialog.amount_detail.text(), "invalid": invalid},
+            "sms": channel(dialog.sms_button, dialog.sms_status_badge),
+            "mail": channel(dialog.email_button, dialog.email_status_badge),
+            "done": {"text": dialog.confirm_button.text(), "enabled": dialog.confirm_button.isEnabledTo(dialog),
+                     "hint": "" if dialog.completion_hint.isHidden() else "전송 확인 후 완료"},
+            "canSave": dialog.save_working_button.isEnabledTo(dialog),
+        }
+
+
+def attach_workbench(dialog, on_graphics_error=None):
+    """새 작업대를 덮는다. 대상이 아니거나 실패하면 None(기존 화면 그대로)."""
+    if QQuickWidget is None or not (dialog.simple_request or dialog.manual_quote) or dialog.items_only \
+            or getattr(dialog, "confirmed_result", False):
+        return None
+    return WorkbenchOverlay(dialog, on_graphics_error)

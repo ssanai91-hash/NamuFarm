@@ -5505,6 +5505,16 @@ class SellerWindow(MainWindow):
         self.refresh_dashboard()
         self.sync_modern_requests()
 
+    def attach_modern_workbench(self, dialog):
+        """V2 작업대를 덮는다. 실패하면 기존 작업대를 그대로 쓴다."""
+        if not self.modern_ui_check.isChecked():
+            return
+        try:
+            from .modern_workbench import attach_workbench
+            attach_workbench(dialog, self.modern_graphics_failed)
+        except Exception as error:
+            self.message.setText("새 작업대를 불러오지 못해 기존 작업대를 사용합니다 · " + str(error)[:160])
+
     def modern_graphics_failed(self, _error, detail):
         """그래픽 초기화 실패: 지금은 기존 화면, 다음 실행은 소프트웨어 그리기로 자동 재시도(한 번)."""
         retry = not self.ui_settings.value("ui/softwareRender", False, type=bool)
@@ -6454,6 +6464,7 @@ class SellerWindow(MainWindow):
             return
         self.dirty = False
         dialog = QuoteDialog(draft or new_draft(), self, request_status=request_status, manager=self.manager)
+        self.attach_modern_workbench(dialog)
         # Modal input is protected from the 10-minute refresh timer as well.
         was_active = self.timer.isActive()
         self.timer.stop()

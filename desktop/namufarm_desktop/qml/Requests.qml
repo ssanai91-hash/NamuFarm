@@ -275,13 +275,13 @@ Rectangle {
 
                 Column {
                     id: detailColumn
-                    width: detailFlick.width - 6
-                    spacing: 14
+                    width: detailFlick.contentHeight > detailFlick.height + 1 ? detailFlick.width - 6 : detailFlick.width
+                    spacing: 10
 
                     // 고객 머리 카드
                     Rectangle {
                         width: parent.width
-                        height: hero.height + 36
+                        height: hero.height + 26
                         radius: 16
                         gradient: Gradient {
                             GradientStop { position: 0; color: "#2C476A" }
@@ -290,13 +290,13 @@ Rectangle {
                         border.color: "#4B6F9C"
                         Column {
                             id: hero
-                            x: 18; y: 18
+                            x: 18; y: 13
                             width: parent.width - 36
-                            spacing: 16
+                            spacing: 10
                             Item {
                                 width: parent.width
                                 height: Math.max(heroAvatar.height, heroText.height)
-                                Avatar { id: heroAvatar; side: 58 * root.k; letter: root.detail ? root.detail.initial : ""; chosen: true }
+                                Avatar { id: heroAvatar; side: 54 * root.k; letter: root.detail ? root.detail.initial : ""; chosen: true }
                                 Column {
                                     id: heroText
                                     anchors.left: heroAvatar.right
@@ -316,7 +316,7 @@ Rectangle {
                             Rectangle { width: parent.width; height: 1; color: "#4B6F9C"; opacity: 0.6 }
                             Item {
                                 width: parent.width
-                                height: 46 * root.k
+                                height: 42 * root.k
                                 Picked {
                                     anchors.left: parent.left
                                     anchors.right: copy.left
@@ -351,12 +351,12 @@ Rectangle {
                             Item {
                                 required property var modelData
                                 width: parent.width
-                                height: Math.max(30 * root.k, value.height + 8)
-                                Label_ { id: caption; width: 92 * root.k; anchors.top: parent.top; anchors.topMargin: 4; text: modelData[0]; size: 15; color: root.soft }
+                                height: Math.max(26 * root.k, value.height + 2)
+                                Label_ { id: caption; width: 92 * root.k; anchors.top: parent.top; anchors.topMargin: 2; text: modelData[0]; size: 15; color: root.soft }
                                 Picked {
                                     id: value
                                     anchors.left: caption.right; anchors.right: parent.right
-                                    anchors.top: parent.top; anchors.topMargin: 3
+                                    anchors.top: parent.top
                                     text: modelData[1]
                                     wrapMode: TextEdit.Wrap
                                     font.pixelSize: 17 * root.k
@@ -378,7 +378,7 @@ Rectangle {
                                 required property var modelData
                                 required property int index
                                 width: parent.width
-                                height: itemText.height + 20
+                                height: itemText.height + 14
                                 radius: 10
                                 color: "#20262A"
                                 Rectangle {
@@ -402,7 +402,7 @@ Rectangle {
                         }
                         Item {
                             width: parent.width
-                            height: 34 * root.k
+                            height: 28 * root.k
                             Label_ { anchors.left: parent.left; anchors.leftMargin: 4; anchors.verticalCenter: parent.verticalCenter; text: "합계"; size: 16; color: "#BDE6CB" }
                             Label_ { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: root.detail ? root.detail.total : ""; size: 20; font.bold: true; color: "#9DDFB4" }
                         }
@@ -521,15 +521,15 @@ Rectangle {
         property color tone: "#FFFFFF"
         default property alias content: inner.data
         width: parent ? parent.width : 0
-        height: box.height + 30
+        height: box.height + 22
         radius: 14
         color: "#1E2226"
         border.color: Qt.rgba(tone.r, tone.g, tone.b, 0.34)
         Column {
             id: box
-            x: 15; y: 15
+            x: 15; y: 11
             width: parent.width - 30
-            spacing: 10
+            spacing: 7
             Item {
                 width: parent.width
                 height: titleText.height
@@ -537,7 +537,7 @@ Rectangle {
                 Label_ { id: titleText; x: 12; text: section.title; size: 17; font.bold: true; color: section.tone }
                 Label_ { anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter; text: section.side; size: 15; font.bold: true; color: section.tone }
             }
-            Column { id: inner; width: parent.width; spacing: 8 }
+            Column { id: inner; width: parent.width; spacing: 6 }
         }
     }
 
