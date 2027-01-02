@@ -16,6 +16,8 @@ from .domain import SEOUL
 from .list_filters import ListPeriodFilter
 from .presentation import completed_day, is_completed, phone_text
 from .request_excel import write_completed_copy
+from .sales_analytics import checked_sales
+from .errors import UserError
 from .ui_icons import set_button_icon
 
 
@@ -29,6 +31,7 @@ class CompletedPage(QWidget):
     def __init__(self, owner):
         super().__init__()
         self.owner, self.rows, self.matched, self.limit = owner, [], [], 50
+        self.blocked = False
         self.summary_text, self.totals = "", {key: (0, 0) for key, _title in self.PERIODS}
         layout = self.page_layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -98,6 +101,11 @@ class CompletedPage(QWidget):
         if self.selected():
             number = self.selected()["metadata"]["orderNumber"]
         sales, duplicate = owner.dashboard_sales_rows(owner.data.get("sales", []))
+        try:
+            checked_sales(owner.data)
+            self.blocked = False
+        except UserError:
+            self.blocked = True
         done = sorted((row for row in sales if is_completed(row)),
                       key=lambda row: (str(completed_day(row["metadata"]) or ""), row["metadata"].get("completedAt") or 0,
                                        row["metadata"]["orderNumber"]), reverse=True)
@@ -123,8 +131,8 @@ class CompletedPage(QWidget):
             self.matched.append(row)
         self.rows = self.matched[:self.limit]
         self.more.setVisible(self.has_more() and not owner.modern_list_active("completed"))
-        self.summary_text = (f"{len(self.matched):,}건 · {money(sum(map(sale_amount, self.matched)))} · "
-                             f"{self.period.description()} · 배송완료일 기준"
+        self.summary_text = (("집계 보류 · " if self.blocked else f"{len(self.matched):,}건 · {money(sum(map(sale_amount, self.matched)))} · ")
+                             + f"{self.period.description()} · 배송완료일 기준"
                              + (" · 주문 연결 중복 확인 필요" if duplicate else "")
                              + (" · 일부 자료 읽기 실패" if owner.data.get("saleReadError") else ""))
         self.table.blockSignals(True)
@@ -169,7 +177,7 @@ class CompletedPage(QWidget):
         ready = bool(owner.manager and not owner.task and not getattr(owner, "demo_mode", False))
         self.open_button.setEnabled(ready and row is not None)
         self.quote_button.setEnabled(ready and row is not None and bool(row["private"].get("quoteDocumentJson")))
-        self.export_button.setEnabled(owner.task is None and bool(self.matched))
+        self.export_button.setEnabled(owner.task is None and bool(self.matched) and not getattr(self, "blocked", True))
         owner.sync_modern_lists()
 
     def open_order(self, *_):
@@ -183,7 +191,7 @@ class CompletedPage(QWidget):
             self.owner.print_order_quote(row)
 
     def export(self, *_):
-        if self.owner.task or not self.matched:
+        if self.owner.task or not self.matched or getattr(self, "blocked", True):
             return
         rows = copy.deepcopy(self.matched)
         settings = QSettings("NamuFarm", "Desktop")

@@ -270,12 +270,26 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
             stat = path.stat()
             self._copy_signatures[path] = (signature, stat.st_mtime_ns, stat.st_size)
 
-    def local_copy_view(self, *, copies=("requests", "sales", "completed", "quotes")):
+    def analytics_snapshot(self, value, *, persist=False):
+        """Derive from current decoded DB rows; only new catalogue links are saved encrypted."""
+        from .nursery import NurseryStore
+        from .sales_analytics import build_snapshot, checked_sales
+        rows = checked_sales(value)
+        masters = NurseryStore(self).read().get("species", [])
+        saved = self.vault.preference("analytics-species-links-v1", {})
+        orders, links = build_snapshot(rows, masters, saved)
+        if persist and links != saved:
+            self.vault.save_preference("analytics-species-links-v1", links)
+        return orders
+
+    def local_copy_view(self, *, copies=("requests", "sales", "completed", "species_analytics", "customers", "quotes")):
         from .presentation import is_completed
         from .request_excel import write_completed_copy, write_request_copy
         from .sales_excel import write_sales
         from .confirmed_excel import write_confirmed_quotes
+        from .sales_analytics import checked_sales, write_species_excel, write_customer_excel
         value = self.view()
+        analytics = None
         # Excel is an export/restore file; DB remains authoritative if Excel is locked.
         for name in copies:
             try:
@@ -287,10 +301,16 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
                     self._write_copy_if_changed(self.sale_copy_path, [rows, pending, self.api.url, value["sales"]],
                         lambda: write_sales(self.sale_copy_path, rows, pending, self.api.url, value["sales"]))
                 elif name == "completed":
-                    done = [row for row in value["sales"] if is_completed(row)]
-                    if done or self.completed_copy_path.exists():
-                        self._write_copy_if_changed(self.completed_copy_path, done,
-                            lambda: write_completed_copy(self.completed_copy_path, done))
+                    done = [row for row in checked_sales(value) if is_completed(row)]
+                    self._write_copy_if_changed(self.completed_copy_path, done,
+                        lambda: write_completed_copy(self.completed_copy_path, done))
+                elif name in ("species_analytics", "customers"):
+                    if analytics is None:
+                        analytics = self.analytics_snapshot(value, persist=True)
+                    path = self.vault.path.with_name(
+                        "나무팜-묘목판매통계.xlsx" if name == "species_analytics" else "나무팜-고객관리.xlsx")
+                    writer = write_species_excel if name == "species_analytics" else write_customer_excel
+                    self._write_copy_if_changed(path, analytics, lambda: writer(path, analytics))
                 elif name == "quotes":
                     quotes = self._local_quotes()
                     self._write_copy_if_changed(self.confirmed_quotes_path, quotes,
@@ -298,6 +318,12 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
                 self._copy_errors.pop(name, None)
             except OSError:
                 self._copy_errors[name] = "DB에 저장했습니다. 열린 엑셀을 닫고 로컬 내보내기로 사본을 갱신해주세요."
+            except (UserError, ValueError, TypeError, KeyError):
+                if name not in ("completed", "species_analytics", "customers"):
+                    raise
+                self._copy_errors[name] = "판매자료 확인 필요 · 판매완료/분석 엑셀의 이전 사본을 보존했습니다."
+        if analytics is not None:
+            value["analyticsOrders"] = analytics
         self.copy_error = " · ".join(dict.fromkeys(self._copy_errors.values()))
         value["copyError"] = " · ".join(filter(None, (value.get("copyError"), self.copy_error)))
         return value

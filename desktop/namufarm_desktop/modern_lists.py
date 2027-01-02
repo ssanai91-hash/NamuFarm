@@ -353,7 +353,7 @@ class CompletedListAdapter(ListAdapter):
         cards = []
         for key, title in p.PERIODS:
             count, amount = p.totals[key]
-            cards.append({"key": key, "title": f"{title}  ·  {count:,}건", "count": f"{amount:,}", "unit": "원", "note": "",
+            cards.append({"key": key, "title": title if p.blocked else f"{title}  ·  {count:,}건", "count": "—" if p.blocked else f"{amount:,}", "unit": "원", "note": "집계 보류" if p.blocked else "",
                           "tone": DONE_TONE, "on": p.period.key == key})
         searching = bool(p.search.text().strip())
         return {"cards": cards, "chips": [], "summary": p.summary_text, "sortText": "",

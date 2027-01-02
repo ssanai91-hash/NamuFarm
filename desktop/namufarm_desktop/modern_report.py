@@ -107,7 +107,7 @@ class ModernReport(QWidget):
         peak = max(range(len(bars)), key=lambda i: bars[i]["ratio"], default=-1)
         noun = {"day": "일", "week": "주", "month": "개월"}[unit]
         values = {
-            "total": w.report_total.text(), "orders": f"{data['count']:,}", "waiting": f"{w.report_waiting[0]:,}", "waitingAmount": money(w.report_waiting[1]),
+            "total": w.report_total.text(), "orders": "—" if w.report_blocked else f"{data['count']:,}", "waiting": "—" if w.report_blocked else f"{w.report_waiting[0]:,}", "waitingAmount": "" if w.report_blocked else money(w.report_waiting[1]),
             "period": data["period"] + (f" · '{data['query']}' 검색" if data["query"] else ""),
             "basis": "판매완료(배송완료)일 기준\n선불 택배비 포함 / 후불 제외" +
                      (" · 월요일~일요일" if unit == "week" else ""),
@@ -116,7 +116,7 @@ class ModernReport(QWidget):
             "chartNote": f"최근 {MAX_BARS}{noun}만 그렸어요. 전체는 오른쪽 내역에 있습니다." if cut else "",
             "rows": [{"id": day.isoformat(), "title": w.report_period_title(day, unit), "count": f"{count:,}건", "amount": money(amount)}
                      for day, (count, amount) in sorted(buckets.items(), reverse=True)],
-            "emptyTitle": "검색 결과가 없습니다" if data["query"] else "이 기간에는 판매완료 주문이 없습니다",
+            "emptyTitle": w.report_error if w.report_blocked else ("검색 결과가 없습니다" if data["query"] else "이 기간에는 판매완료 주문이 없습니다"),
             "allPeriod": w.report_period.key == "all", "large": large}
         for name, value in values.items():
             if name not in self._shown or self._shown[name] != value:

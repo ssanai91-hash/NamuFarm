@@ -4166,11 +4166,11 @@ class ShippingExportDialog(QDialog):
 
 class SellerWindow(MainWindow):
     (PAGE_REQUESTS, PAGE_QUOTES, PAGE_SALES, PAGE_SHIPPING, PAGE_COMPLETED, PAGE_REPORTS, PAGE_FARMS, PAGE_SPECIES,
-     PAGE_INQUIRIES, PAGE_SETTINGS, PAGE_HOME) = range(11)
+     PAGE_ANALYTICS, PAGE_INQUIRIES, PAGE_SETTINGS, PAGE_HOME) = range(12)
     MODERN_OWN_ACTION = (PAGE_SHIPPING, PAGE_INQUIRIES, PAGE_SETTINGS)  # 새 화면 안에 같은 버튼이 있는 화면
     PAGES = (("견적요청", "INBOX"), ("견적 작업대", "QUOTATIONS"),
              ("판매관리", "ORDERS"), ("배송 · 송장", "FULFILLMENT"), ("판매완료", "COMPLETED"), ("매출", "REPORTS"),
-             ("농원관리", "FARMS"), ("묘목관리", "SPECIES"), ("고객문의", "INQUIRIES"), ("연결 · 설정", "SETTINGS"), ("업무현황", "HOME"))
+             ("농원관리", "FARMS"), ("묘목관리", "SPECIES"), ("고객관리", "CUSTOMERS"), ("고객문의", "INQUIRIES"), ("연결 · 설정", "SETTINGS"), ("업무현황", "HOME"))
 
     def __init__(self, vault_path=None):
         self.workspace_ready = False
@@ -4272,11 +4272,11 @@ class SellerWindow(MainWindow):
                 self.sidebar_clock_timer.timeout.connect(self.update_sidebar_clock)
                 self.sidebar_clock_timer.start()
             widget = NavigationButton(title)
-            widget.clicked.connect(lambda checked=False, i=index: self.navigate(i))
-            icons = ("requests", "confirmed", "orders", "shipping", "completed", "reports", "farm", "leaf", "requests", "settings")
+            widget.clicked.connect(lambda checked=False, i=index: self.open_sales_analytics("customers") if i == self.PAGE_ANALYTICS else self.navigate(i))
+            icons = ("requests", "confirmed", "orders", "shipping", "completed", "reports", "farm", "leaf", "orders", "requests", "settings")
             category = {self.PAGE_REQUESTS: "requests", self.PAGE_QUOTES: "quotes", self.PAGE_SALES: "sales"}.get(index)
             # A안: 업무 메뉴는 자기 색(견적요청 파랑·작업대 주황·판매 초록), 나머지는 차분한 밝은 색.
-            tint = CATEGORY[category]["nav"] if category else ("#6FD3D1", "#E6E08A", "#B9A8F5", "#B9E0A0", "#B9E0A0", "#F0A8CB", "#DCE6E0")[
+            tint = CATEGORY[category]["nav"] if category else ("#6FD3D1", "#E6E08A", "#B9A8F5", "#B9E0A0", "#B9E0A0", "#89C7D3", "#F0A8CB", "#DCE6E0")[
                 max(0, index - self.PAGE_SHIPPING)]
             set_button_icon(widget, icons[index], tint, 22)
             if category:
@@ -4404,6 +4404,9 @@ class SellerWindow(MainWindow):
         self.species_page = NurseryPage(self, 'species')
         self.stack.addWidget(self.farms_page)
         self.stack.addWidget(self.species_page)
+        from .modern_analytics import AnalyticsPage
+        self.analytics_page = AnalyticsPage(self)
+        self.stack.addWidget(self.analytics_page)
         self.inquiries_page = InquiryPage(self)
         self.stack.addWidget(self.inquiries_page)
         self.stack.addWidget(old_pages[3])
@@ -4503,6 +4506,9 @@ class SellerWindow(MainWindow):
         self.report_shipping_history = button("판매완료 내역", lambda: self.open_completed_sales())
         self.header_actions.insertWidget(self.header_actions.indexOf(self.report_export_button), self.report_shipping_history)
         self.report_shipping_history.hide()
+        self.species_analysis_button = button("묘목 판매분석", lambda: self.open_sales_analytics("species"))
+        self.header_actions.addWidget(self.species_analysis_button)
+        self.species_analysis_button.hide()
         for page in (self.farms_page, self.species_page):
             page.sync_button.setObjectName("secondary")
             page.sync_button.setText("관리자료 동기화")
@@ -4915,6 +4921,10 @@ class SellerWindow(MainWindow):
         self.page_count_number.setText(("신규 " if index == self.PAGE_REQUESTS else "처리할 주문 " if index == self.PAGE_SALES else "") + f"{count:,}")
         self.page_count_number.setToolTip(f"현재 화면 {count:,}건")
         self.page_count_unit.setText("건")
+        if index == self.PAGE_ANALYTICS:
+            species = self.analytics_page.mode == "species"
+            self.page_title.setText("묘목 판매분석" if species else "고객관리")
+            self.page_count_unit.setText("종" if species else "명")
         if index == self.PAGE_HOME:
             self.page_count_number.hide()
             self.page_count_unit.hide()
@@ -5325,8 +5335,14 @@ class SellerWindow(MainWindow):
         set_button_icon(self.tracking_save, "save", "#ffffff")
         return page
 
+    def open_sales_analytics(self, mode="customers"):
+        self.analytics_page.set_mode(mode)
+        self.navigate(self.PAGE_ANALYTICS)
+
     def navigate(self, index):
         self.stack.setCurrentIndex(index)
+        if index == self.PAGE_ANALYTICS:
+            self.analytics_page.refresh()
         if index == self.PAGE_HOME:
             self.refresh_dashboard()
         if index == self.PAGE_INQUIRIES:
@@ -5344,6 +5360,7 @@ class SellerWindow(MainWindow):
                 # 새 화면 안에 같은 버튼이 있으면 머리글에서는 숨긴다.
                 widget.setVisible(index == page and not (self.modern_lists_on and page in self.MODERN_OWN_ACTION))
             self.report_shipping_history.setVisible(index == self.PAGE_REPORTS)
+            self.species_analysis_button.setVisible(index in (self.PAGE_SPECIES, self.PAGE_REPORTS))
         if hasattr(self, "manual_quote_button"):
             self.manual_quote_button.setVisible(index == self.PAGE_REQUESTS)
         if hasattr(self, "sales_data_button"):
@@ -5466,7 +5483,7 @@ class SellerWindow(MainWindow):
     def dashboard_sales_rows(rows):
         """Remove literal duplicate rows only; different rows with the same ID stay visible."""
         unique = []
-        by_number, by_sold = {}, {}
+        by_number, by_sold, by_source = {}, {}, {}
         conflict = False
         for row in rows:
             number = row["metadata"]["orderNumber"]
@@ -5480,6 +5497,10 @@ class SellerWindow(MainWindow):
             if sold.startswith("SOLD-"):
                 previous = by_sold.setdefault(sold, number)
                 if previous != number:
+                    conflict = True
+            if is_completed(row):
+                source = row["private"]["order"].get("sourceRequestId")
+                if source and by_source.setdefault(source, number) != number:
                     conflict = True
             unique.append(row)
         return unique, conflict
@@ -5993,6 +6014,8 @@ class SellerWindow(MainWindow):
             self.refresh_nursery()
             self.inquiries_page.refresh_local()
             self.refresh_workspace()
+            if self.stack.currentIndex() == self.PAGE_ANALYTICS:
+                self.analytics_page.refresh()
             self.refresh_request_notifications()
 
     def refresh_nursery(self):

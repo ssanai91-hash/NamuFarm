@@ -448,7 +448,7 @@ class MainWindow(QMainWindow):
         self.next_button.setEnabled(editable and self.selected_sale["metadata"]["status"] in NEXT)
         self.cancel_sale_button.setEnabled(editable and self.selected_sale["metadata"]["status"] in ("입금확인", "구매확정"))
         self.report_button.setEnabled(ready)
-        self.report_export_button.setEnabled(self.task is None)
+        self.report_export_button.setEnabled(self.task is None and not getattr(self, "report_blocked", False))
         self.resolve_button.setEnabled(paired and pending and self.conflict)
         self.connection_status.setText("연결 정보 저장됨" if self.data["paired"] else "서버 연결 필요")
         self.pending_status.setText(f"서버 저장 확인 {len(self.data['pending']):,}건 · 대기 내역에서 개별 확인" if pending else "서버 저장 확인 0건")
@@ -879,9 +879,14 @@ class MainWindow(QMainWindow):
         buckets = {}
         count = total = 0
         waiting = [0, 0]
-        sales = self.data.get("sales", [])
-        if hasattr(self, "dashboard_sales_rows"):
-            sales, _duplicate = self.dashboard_sales_rows(sales)  # 판매완료 화면과 같은 목록으로 센다.
+        from .sales_analytics import checked_sales
+        try:
+            sales = checked_sales(self.data)
+            self.report_blocked = False
+        except UserError as error:
+            sales = []
+            self.report_blocked = True
+            self.report_error = str(error)
         for row in sales:
             meta = row["metadata"]
             amount = meta["totalPrice"] + meta.get("taxAmount", 0)
@@ -918,14 +923,18 @@ class MainWindow(QMainWindow):
             for column in range(3):
                 self.report_table.item(row, column).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.payment_summary.setText(f"{count:,}건 · 배송 전 입금 {waiting[0]:,}건 {money(waiting[1])}")
-        self.report_total.setText(money(total))
+        self.report_total.setText("—" if self.report_blocked else money(total))
         self.report_export_data = {"period": self.report_period.description(), "unit": self.unit.currentText(),
                                    "query": self.report_search.text().strip(), "rows": export_rows,
                                    "count": count, "amount": total}
         self.report_buckets, self.report_waiting = buckets, waiting
+        self.report_export_button.setEnabled(self.task is None and not self.report_blocked)
         self.report_summary.setText(
             f"{self.report_period.description()} · 판매완료(배송완료)일 기준 · 배송 전·취소 주문 제외\n"
             "주문 총금액 합계 · 선불 택배비 포함 / 후불 제외 · 주별은 월요일~일요일")
+        if self.report_blocked:
+            self.report_summary.setText(self.report_error)
+            self.payment_summary.setText("집계 보류")
         if hasattr(self, "set_page_count") and getattr(self, "workspace_ready", False):
             self.set_page_count(self.PAGE_REPORTS, count)
         if hasattr(self, "sync_modern_lists"):
@@ -939,6 +948,9 @@ class MainWindow(QMainWindow):
         if self.task:
             return
         self.refresh_payment_summary()
+        if self.report_blocked:
+            self.message.setText(self.report_error)
+            return
         report = copy.deepcopy(self.report_export_data)
         settings = QSettings("NamuFarm", "Desktop")
         folder = str(settings.value("salesReportExportFolder", "") or
