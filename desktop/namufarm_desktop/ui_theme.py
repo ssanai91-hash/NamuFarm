@@ -163,7 +163,11 @@ QFrame#requestDetailPanel QLabel#requestItemsTotal{background:#222F29;color:#9DD
 QFrame#requestDetailPanel QLabel#requestNoteHeading{font-size:@request-item@px;font-weight:700;color:#F1CD8D;}
 QFrame#requestDetailPanel QLabel#requestCustomerNote{font-size:@request-body@px;background:#15171A;color:#ABB5BD;border-radius:10px;padding:12px;}
 QFrame#requestDetailPanel QLabel#requestCustomerNote[hasMessage="true"]{background:#3B2D1C;border:1px solid #7B6241;color:#E8EBED;}
-QFrame#requestDetailPanel QPushButton#primary{font-size:@request-primary@px;font-weight:700;min-height:0;}
+QFrame#requestDetailPanel QPushButton#primary{font-size:@request-primary@px;font-weight:700;min-height:56px;border-radius:12px;}
+QFrame#requestDetailPanel QFrame#requestSection{background:#1B1E22;border:1px solid #3A424B;border-radius:12px;}
+QFrame#requestDetailPanel QFrame#requestSection[kind="customer"]{border-color:#4B6486;border-top:3px solid #8DB6F5;}
+QFrame#requestDetailPanel QFrame#requestSection[kind="items"]{border-color:#4E725C;border-top:3px solid #9DDFB4;}
+QFrame#requestDetailPanel QLabel#requestSectionHeading{font-size:@request-item@px;font-weight:700;color:#A5C9FA;}
 QFrame#requestDetailPanel QLabel#requestOpenHint{font-size:@request-small@px;color:#ABB5BD;}
 QFrame#requestDetailPanel QPushButton#requestDetailDelete{font-size:@request-small@px;color:#F19B94;background:transparent;border:0;min-height:32px;padding:0 4px;}
 """

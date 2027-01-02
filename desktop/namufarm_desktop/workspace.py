@@ -4555,7 +4555,7 @@ class SellerWindow(MainWindow):
         self.draft_table.set_column_layout(
             ((3, 2, 174), (1, .5, 112), (7, 3, 150), (8, 1, 108), (9, .5, 76)) if compact else
             ((3, 2, 215), (1, .5, 140), (7, 3, 235), (8, 1, 155), (9, .5, 100)))
-        self.sale_table.set_column_layout(((0, 1, 152), (3, .8, 112), (8, 1.2, 100), (9, .6, 92), (1, .6, 88), (2, .5, 72)))
+        self.sale_table.set_column_layout(((0, .2, 180), (3, .8, 130), (8, 1.2, 100), (9, .6, 92), (1, .6, 88), (2, .5, 72)))
         for panel_name in ("request_detail", "sale_detail"):
             panel = getattr(self, panel_name, None)
             if panel:
@@ -4608,8 +4608,8 @@ class SellerWindow(MainWindow):
         large = bool(QApplication.instance().property("namufarmLargeFont"))
         self.request_table.setObjectName("requestInboxTable")
         self.request_table.setProperty("preserveColumnMinimums", True)
-        self.request_table.set_column_layout(((0, .7, 196 if large else 180), (1, .2, 116 if large else 104),
-                                             (3, .3, 100 if large else 88), (4, .2, 164 if large else 148),
+        self.request_table.set_column_layout(((0, .15, 196 if large else 180), (1, .2, 116 if large else 104),
+                                             (3, .8, 144 if large else 130), (4, .2, 164 if large else 148),
                                              (8, 1.3, 160), (7, 0, 96 if large else 84)))
         height = 56 if large else 52
         self.request_table.verticalHeader().setMinimumSectionSize(height)
@@ -5058,7 +5058,7 @@ class SellerWindow(MainWindow):
         self.sale_table.setWordWrap(False)
         self.sale_table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.sale_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.sale_table.set_column_layout(((0, 1, 152), (3, .8, 112), (8, 1.2, 100), (9, .6, 92), (1, .6, 88), (2, .5, 72)))
+        self.sale_table.set_column_layout(((0, .2, 180), (3, .8, 130), (8, 1.2, 100), (9, .6, 92), (1, .6, 88), (2, .5, 72)))
         self.sale_table.setItemDelegateForColumn(2, CompactDateDelegate(self.sale_table))
         self.sale_table.setItemDelegateForColumn(3, CustomerDelegate(self.sale_table))
         self.sale_table.setItemDelegateForColumn(1, StatusDelegate(self.sale_table))
@@ -5133,7 +5133,7 @@ class SellerWindow(MainWindow):
         self.shipping_table = table(["주문번호", "수령인", "연락처", "배송주소", "수량", "배송 준비", "송장번호"])
         self.shipping_table.setSelectionMode(self.shipping_table.SelectionMode.ExtendedSelection)
         self.shipping_table.itemSelectionChanged.connect(self.select_shipping)
-        self.shipping_table.set_column_layout(((0, 1.8), (1, 1.4), (3, 2.8), (4, 1), (5, 1.8), (6, 1.8)))
+        self.shipping_table.set_column_layout(((0, .6, 180), (1, 1, 130), (3, 2.8), (4, 1), (5, 1.8), (6, 1.8)))
         layout.addWidget(self.shipping_table, 1)
         self.shipping_more = button("50건 더 보기", lambda: self.more_list_rows("shipping"))
         self.shipping_more.hide()

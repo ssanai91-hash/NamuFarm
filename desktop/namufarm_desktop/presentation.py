@@ -168,6 +168,20 @@ class RequestDetailPanel(QFrame):
             result.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         return result
 
+    def section(self, kind, title, count=None):
+        frame = QFrame()
+        frame.setObjectName('requestSection')
+        frame.setProperty('kind', kind)
+        box = QVBoxLayout(frame)
+        box.setContentsMargins(12, 10, 12, 12)
+        box.setSpacing(8)
+        heading = QHBoxLayout()
+        heading.addWidget(self.text(title, 'requestItemsHeading' if kind == 'items' else 'requestSectionHeading'), 1)
+        if count is not None:
+            heading.addWidget(self.text(count, 'requestItemsCount', wrap=False))
+        box.addLayout(heading)
+        return frame, box
+
     def info_cell(self, caption, value):
         cell = QFrame()
         cell.setObjectName('requestInfoCell')
@@ -225,6 +239,8 @@ class RequestDetailPanel(QFrame):
         column.addLayout(heading)
         column.addWidget(self.text(payload['reference'] + ' · ' + date_text(payload['createdAt']), 'requestReference'))
 
+        # 2027-01-02: 주문자 정보와 주문 묘목을 각각 테두리 있는 구역으로 나눈다(표시만, 자료 변경 없음).
+        customer_section, customer_box = self.section('customer', '주문자 정보')
         contact = QFrame()
         contact.setObjectName('requestContactCard')
         contact_box = QVBoxLayout(contact)
@@ -253,7 +269,7 @@ class RequestDetailPanel(QFrame):
         action.clicked.connect(copy_phone)
         phone_row.addWidget(action)
         contact_box.addLayout(phone_row)
-        column.addWidget(contact)
+        customer_box.addWidget(contact)
 
         grid = QGridLayout()
         grid.setSpacing(8)
@@ -266,12 +282,10 @@ class RequestDetailPanel(QFrame):
         official.setObjectName('requestOfficialCard')
         official.setProperty('requested', payload['formal'])
         grid.addWidget(official, 2, 0, 1, 2)
-        column.addLayout(grid)
+        customer_box.addLayout(grid)
+        column.addWidget(customer_section)
 
-        items_heading = QHBoxLayout()
-        items_heading.addWidget(self.text('주문 묘목', 'requestItemsHeading'), 1)
-        items_heading.addWidget(self.text(f"{len(payload['items']):,}종", 'requestItemsCount', wrap=False))
-        column.addLayout(items_heading)
+        items_section, items_box = self.section('items', '주문 묘목', f"{len(payload['items']):,}종")
         items = QFrame()
         items.setObjectName('requestItemsCard')
         item_rows = QVBoxLayout(items)
@@ -300,7 +314,8 @@ class RequestDetailPanel(QFrame):
         total = self.text(f'합계 {quantity:,}주', 'requestItemsTotal')
         total.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         item_rows.addWidget(total)
-        column.addWidget(items)
+        items_box.addWidget(items)
+        column.addWidget(items_section)
         column.addWidget(self.text('고객 요청사항', 'requestNoteHeading'))
         note = self.text('', 'requestCustomerNote')
         note.setProperty('hasMessage', bool(payload['message']))

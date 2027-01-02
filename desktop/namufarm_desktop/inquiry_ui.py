@@ -55,7 +55,7 @@ class InquiryPage(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
-        self.table.setColumnWidth(2, 180)
+        self.table.setColumnWidth(2, 240)
         align_table(self.table)
         root.addWidget(self.table, 1)
         bottom = QHBoxLayout()
