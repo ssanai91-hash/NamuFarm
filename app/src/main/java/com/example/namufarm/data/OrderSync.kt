@@ -71,6 +71,20 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
             ?: OrderProtocol.number(meta, "purchasedAt").takeIf { it > 0 }
         paid?.let { order.orderNumber to OrderProtocol.orderDate(it).take(10) }
     }.toMap()
+    /**
+     * Sale-completion dates for monthly sales, same basis as Napi: the acknowledged deliveredAt/completedAt.
+     * A delivery still waiting for the server uses its queued time, which is what will be sent. Read-only.
+     */
+    fun dashboardDeliveryDays(orders: List<OrderEntity>): Map<String, String> = orders
+        .filter { runCatching { OrderProtocol.status(it.status) == "배송완료" }.getOrDefault(false) }.mapNotNull { order ->
+            val meta = link(order.orderNumber)?.getAsJsonObject("last")?.let { OrderProtocol.obj(it, "metadata") }
+            val delivered = meta?.let { value ->
+                OrderProtocol.number(value, "deliveredAt").takeIf { it > 0 }
+                    ?: OrderProtocol.number(value, "completedAt").takeIf { it > 0 }
+            } ?: pending(order.orderNumber).filter { it.syncType == PendingSyncType.ORDER_V2 }.map(::work)
+                .lastOrNull { OrderProtocol.text(it, "kind") == "status" }?.let { OrderProtocol.number(it, "at") }
+            delivered?.let { order.orderNumber to OrderProtocol.orderDate(it).take(10) }
+        }.toMap()
     fun visible(orders: List<OrderEntity>): List<OrderEntity> = orders.filter { order ->
         val state = link(order.orderNumber)
         state?.get("hidden")?.asBoolean != true && state?.get("deleted")?.asBoolean != true

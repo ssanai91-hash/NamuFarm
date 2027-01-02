@@ -1105,7 +1105,8 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
     if (showTodayOrdersDialog) {
         val orderRows = uiState.todayOrders.distinct()
         val orderConflict = com.example.namufarm.quotemode.dashboardOrderConflict(orderRows, uiState.orderLabels)
-        val periodOrders = orderRows.filter { com.example.namufarm.quotemode.dashboardOrderInPeriod(it, dashboardPeriod, uiState.dashboardPaymentDays) }
+        val periodOrders = orderRows.filter { com.example.namufarm.quotemode.dashboardOrderInPeriod(it, dashboardPeriod,
+            uiState.dashboardPaymentDays, uiState.dashboardDeliveryDays) }
         val paidCount = periodOrders.count { orderStatusIs(it, "입금확인") }
         val deliveredCount = periodOrders.count { orderStatusIs(it, "배송완료") }
         val visibleOrders = periodOrders.filter { order ->
@@ -1136,9 +1137,9 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                     NamuSegmented(listOf(NamuSegment("전체", periodOrders.size), NamuSegment("미배송", paidCount),
                         NamuSegment("배송완료", deliveredCount)), orderFilter, { orderFilter = it })
                     if (orderConflict) Text("같은 서버 주문에 연결된 자료가 여러 건입니다. 매매 동기화에서 연결을 확인하세요.", color = NamuColors.danger, fontSize = 14.sp)
-                    if (dashboardPeriod != "all" && uiState.dashboardPaymentReadError) Text("입금일 기록 확인 필요 · 기존 주문일로 표시 중", color = NamuColors.danger, fontSize = 14.sp)
+                    if (dashboardPeriod != "all" && uiState.dashboardPaymentReadError) Text("입금일·배송완료일 기록 확인 필요 · 기존 주문일로 표시 중", color = NamuColors.danger, fontSize = 14.sp)
                     if (dashboardPeriod != "all") Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (dashboardPeriod == "today") "오늘 입금·완료 주문" else "이번 달 입금·완료 주문",
+                        Text(if (dashboardPeriod == "today") "오늘 입금·완료 주문" else "이번 달 매출 · 배송완료일 기준",
                             Modifier.weight(1f), fontSize = 14.sp, color = NamuColors.muted)
                         TextButton(onClick = { dashboardPeriod = "all" }) { Text("전체 기간") }
                     }
@@ -1795,7 +1796,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
         AlertDialog(onDismissRequest = { deliveryTarget = null }, title = { Text("배송완료 확인") },
             text = { Text(if (OrderProtocol.trackingNumber(order.note) == null)
                 "송장이 등록되지 않았습니다. 직접 전달 등 실제 배송완료를 확인했나요?"
-                else "실제 배송완료를 확인했나요? 기기에 저장한 뒤 매매 동기화가 필요합니다.") },
+                else "실제 배송완료를 확인했나요? 완료하면 매출에 포함됩니다. 기기에 저장한 뒤 매매 동기화가 필요합니다.") },
             confirmButton = { TextButton(onClick = {
                 viewModel.updateOrderStatus(order, "배송완료"); deliveryTarget = null
             }) { Text("배송완료") } },

@@ -45,11 +45,19 @@ private fun dashboardDay(order: OrderEntity, paymentDays: Map<String, String>): 
 private fun dashboardActiveOrder(order: OrderEntity) =
     runCatching { OrderProtocol.status(order.status) in setOf("입금확인", "배송완료") }.getOrDefault(false)
 
+private fun dashboardCompletedOrder(order: OrderEntity) =
+    runCatching { OrderProtocol.status(order.status) == "배송완료" }.getOrDefault(false)
+
+/** today = money received today (payment date). month = this month's sales (completed orders by delivery date). */
 internal fun dashboardOrderInPeriod(order: OrderEntity, period: String,
-                                    paymentDays: Map<String, String> = emptyMap()): Boolean {
+                                    paymentDays: Map<String, String> = emptyMap(),
+                                    deliveryDays: Map<String, String> = emptyMap()): Boolean {
     if (period == "all") return true
-    if (!dashboardActiveOrder(order)) return false
-    val day = dashboardDay(order, paymentDays) ?: return false
+    val counted = if (period == "month") dashboardCompletedOrder(order) else dashboardActiveOrder(order)
+    if (!counted) return false
+    // Old completed orders without a delivery time fall back to the payment/order date, as in Napi.
+    val day = (if (period == "month") deliveryDays[order.orderNumber] else null)
+        ?: dashboardDay(order, paymentDays) ?: return false
     val today = dashboardFormat("yyyy-MM-dd").format(Date())
     return if (period == "today") day == today
     else period == "month" && day.startsWith(today.take(7)) && day <= today
@@ -115,13 +123,13 @@ internal fun DashboardScreen(inbox: InitialQuoteUiState, inquiry: CustomerInquir
         activeOrders.all { dashboardDay(it, paymentDays) != null }
     val today = if (amountsReady) activeOrders.filter { dashboardOrderInPeriod(it, "today", paymentDays) }
         .sumOf { it.totalPrice.toLong() } else null
-    val month = if (amountsReady) activeOrders.filter { dashboardOrderInPeriod(it, "month", paymentDays) }
+    val month = if (amountsReady) activeOrders.filter { dashboardOrderInPeriod(it, "month", paymentDays, management.dashboardDeliveryDays) }
         .sumOf { it.totalPrice.toLong() } else null
     val inquiryCount = if (inquiry.dashboardLocalReady) inquiry.rows.count { it.status == "open" } else null
     val syncStatus = when {
         inbox.busy || inquiry.busy || management.orderSyncBusy -> "동기화 진행 중"
         duplicates -> "중복 주문 연결 확인 필요 · 집계 보류"
-        management.dashboardPaymentReadError -> "입금일 기록 확인 필요 · 금액 집계 보류"
+        management.dashboardPaymentReadError -> "입금일·배송완료일 기록 확인 필요 · 금액 집계 보류"
         inbox.message?.isError == true || management.lastSyncError != null || management.orderReadError != null ->
             "자료 확인 필요"
         management.pendingSyncCount > 0 || inbox.deferredCount > 0 || inquiry.operations.isNotEmpty() ->
@@ -150,7 +158,7 @@ internal fun DashboardScreen(inbox: InitialQuoteUiState, inquiry: CustomerInquir
         }
         HorizontalDivider(color = NamuColors.dashboardLine)
         DashboardAmount("오늘 입금액", won(today)) { onOpen("today") }
-        DashboardAmount("이번 달 판매액", won(month)) { onOpen("month") }
+        DashboardAmount("이번 달 매출", won(month)) { onOpen("month") }
         HorizontalDivider(color = NamuColors.dashboardLine)
         Text(syncStatus, color = if (duplicates || management.dashboardPaymentReadError || inbox.message?.isError == true || management.lastSyncError != null || management.orderReadError != null) NamuColors.dashboardRed else NamuColors.dashboardGreen, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Text("최근 확인  견적 ${syncTime(inbox.lastSyncAt)} · 문의 ${syncTime(inquiry.lastSyncAt)}\n관리 ${syncTime(management.lastMasterSyncAt)}",
@@ -163,7 +171,7 @@ internal fun DashboardScreen(inbox: InitialQuoteUiState, inquiry: CustomerInquir
         DashboardShortcut("PC 문자·메일 연결", Modifier.fillMaxWidth()) {
             context.startActivity(android.content.Intent(context, com.example.namufarm.phone.LanDeliveryActivity::class.java))
         }
-        Text("입금 대기는 확정된 웹 견적 기준", color = NamuColors.dashboardMuted, fontSize = 12.sp)
+        Text("입금 대기는 확정된 웹 견적 기준 · 이번 달 매출은 배송완료일 기준", color = NamuColors.dashboardMuted, fontSize = 12.sp)
     }
 }
 
