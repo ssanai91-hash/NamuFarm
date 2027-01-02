@@ -1256,6 +1256,7 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
                 require(response.get("deleted") is True and response.get("orderNumber") == payload["orderNumber"]
                         and response.get("revision") == payload["revision"],
                         "주문 삭제 성공을 확인하지 못해 로컬 자료와 전송 대기를 유지합니다.")
+                integer(response.get("sequence"), 1)
             else:
                 require(response.get("closed") is True and response.get("requestId") == payload["requestId"],
                         "문의 삭제 응답을 확인하지 못했습니다. 전송 대기를 유지합니다.")
@@ -1413,6 +1414,8 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
     def save_sale(self, number, expected_revision, fields, target=None, *, prepare_shipping=False):
         row = next((r for r in self.vault.rows("sales") if r["metadata"]["orderNumber"] == number), None)
         require(row is not None and row["metadata"]["revision"] == expected_revision, "선택한 판매 기록을 새로 조회해주세요.")
+        require(not any(op["action"] == "delete_sale" and self._operation_number(op) == number
+                        for op in self.vault.pending()), "삭제 결과 확인 대기 중인 주문입니다.")
         private = changed(self.decode_sale(row), fields, target)
         order = private["order"]
         tracking = tracking_number(order)
@@ -1452,6 +1455,46 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
         self.flush(actions={"close_request"}, identifiers={operation["id"]})
         # A verified deletion acknowledgement is sufficient. A later list pull
         # must not turn a completed deletion into an apparent save failure.
+        return self.local_copy_view()
+
+    @serialized
+    def delete_completed_sale_everywhere(self, number, expected_revision):
+        """Use the existing server delete journal; never remove a live row before verified ACK."""
+        from .presentation import is_completed
+        row = next((r for r in self.vault.rows("sales") if r["metadata"]["orderNumber"] == number), None)
+        require(row is not None and row["metadata"]["revision"] == expected_revision and is_completed(row),
+                "선택한 판매완료 주문을 다시 조회해주세요.")
+        pending = [op for op in self.vault.pending() if self._operation_number(op) == number]
+        require(not any(op["action"] != "delete_sale" for op in pending),
+                "이 주문의 서버 반영 대기가 있습니다. 먼저 판매 동기화로 반영을 확인해주세요.")
+        require(len(pending) <= 1, "삭제 요청이 중복되어 있습니다. 대기 내역에서 확인해주세요.")
+        self._sales_connection()
+        rows, _, deleted = self._pages("list_sales", "sales")
+        remote = next((r for r in rows if r["metadata"]["orderNumber"] == number), None)
+        operation = pending[0] if pending else None
+        if number not in deleted:
+            require(remote is not None and remote["metadata"]["revision"] == expected_revision
+                    and remote["fingerprint"] == row["fingerprint"] and is_completed(remote),
+                    "서버의 주문 내용이 다르거나 아직 저장되지 않았습니다. 판매자료를 동기화한 뒤 다시 확인해주세요.")
+            if operation and operation["payload"]["revision"] != expected_revision:
+                require(operation["payload"]["revision"] < expected_revision,
+                        "기존 삭제 대기와 서버 revision을 확인해주세요.")
+                # An explicitly re-confirmed newer server version replaces an obsolete intent only.
+                self.vault.archive_and_update("최신 서버 주문 재확인 · 이전 삭제 요청 보관", operation,
+                                              operations=[operation])
+                operation = None
+        if operation is None:
+            event = str(uuid.uuid4())
+            operation = {"id": event, "action": "delete_sale",
+                         "payload": {"eventId": event, "orderNumber": number, "revision": expected_revision}}
+            self.vault.backup("delete_completed_sale")
+            self.vault.queue(operation)
+        if number in deleted:
+            # The exact server tombstone is already visible, for example after a lost ACK.
+            self.vault.acknowledge(operation["id"])
+        else:
+            self.flush(actions={"delete_sale"}, identifiers={operation["id"]})
+        self.transfer_notice = "서버 주문 삭제 확인 · PC 판매·매출·고객/묘목 통계에 반영 · Android는 매매 동기화 시 반영"
         return self.local_copy_view()
 
     def delete_sale(self, number, expected_revision):

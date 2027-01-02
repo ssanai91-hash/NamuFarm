@@ -231,6 +231,7 @@ class ServerFirst:
                 else:
                     require(number in deleted, "서버 삭제를 확인하지 못했습니다. 서버 원본을 유지합니다.")
                     self.vault.acknowledge(op["id"])
+                    self.local_copy_view()
             else:
                 rows, _, deleted = self._pages("list_requests", "requests")
                 request_id = op["payload"]["requestId"]

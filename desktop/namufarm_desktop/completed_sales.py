@@ -1,7 +1,7 @@
 """판매완료 화면의 목록 부분.
 
 배송완료(이전 자료의 판매완료 포함) 주문만 모아 보여 준다. 저장되는 주문 상태는 그대로 '배송완료'이며
-이 화면은 자료를 바꾸지 않는다. 날짜 기준(completed_day)은 매출 집계·엑셀과 같다.
+삭제는 명시적으로 서버 반영을 확인한다. 날짜 기준(completed_day)은 매출 집계·엑셀과 같다.
 """
 import copy
 from datetime import datetime
@@ -68,7 +68,10 @@ class CompletedPage(QWidget):
         self.open_button = QPushButton("주문 상세 보기")
         self.open_button.setObjectName("primary")
         self.open_button.clicked.connect(self.open_order)
-        for widget in (self.report_button, self.quote_button, self.open_button):
+        self.delete_button = QPushButton("서버 포함 주문 삭제")
+        self.delete_button.setToolTip("선택한 판매완료 주문을 서버에서 삭제하고 모든 기기에 반영합니다.")
+        self.delete_button.clicked.connect(self.delete_order)
+        for widget in (self.delete_button, self.report_button, self.quote_button, self.open_button):
             bottom.addWidget(widget)
         layout.addLayout(bottom)
         self.export_button = QPushButton("엑셀 저장")
@@ -173,6 +176,7 @@ class CompletedPage(QWidget):
         owner, row = self.owner, self.selected()
         ready = bool(owner.manager and not owner.task and not getattr(owner, "demo_mode", False))
         self.open_button.setEnabled(ready and row is not None)
+        self.delete_button.setEnabled(ready and row is not None and not getattr(self, "blocked", True))
         self.quote_button.setEnabled(ready and row is not None and bool(row["private"].get("quoteDocumentJson")))
         self.export_button.setEnabled(owner.task is None and bool(self.matched) and not getattr(self, "blocked", True))
         owner.sync_modern_lists()
@@ -186,6 +190,25 @@ class CompletedPage(QWidget):
         row = self.selected()
         if row is not None and self.quote_button.isEnabled():
             self.owner.print_order_quote(row)
+
+    def delete_order(self, *_):
+        row, owner = self.selected(), self.owner
+        if row is None or not self.delete_button.isEnabled() or not owner.allow_discard():
+            return
+        meta, order = row["metadata"], row["private"]["order"]
+        answer = QMessageBox.question(self, "판매완료 주문 전체 기기 삭제",
+            f"{sale_number(row)} · {order.get('customerName', '')} · {money(sale_amount(row))}\n"
+            "이 주문을 서버와 이 PC에서 삭제합니다. Android와 다른 PC는 동기화하면 삭제됩니다.\n"
+            "매출·묘목·고객 통계 및 관리용 엑셀에서 제외되며 되돌릴 수 없습니다.\n"
+            "실제 고객의 주문도 같은 방식으로 삭제합니다. 계속할까요?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        def done(value):
+            owner.apply_view(value)
+            owner.message.setText(value.get("copyError") or value["transferNotice"])
+        owner.run_job("서버 주문 삭제 확인 중…",
+                      lambda: owner.manager.delete_completed_sale_everywhere(meta["orderNumber"], meta["revision"]), done)
 
     def export(self, *_):
         if self.owner.task or not self.matched or getattr(self, "blocked", True):

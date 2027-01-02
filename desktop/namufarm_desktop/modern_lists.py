@@ -333,7 +333,7 @@ class CompletedListAdapter(ListAdapter):
 
     def classic(self):
         p = self.page
-        return [p.table, p.open_button, p.quote_button, p.report_button]
+        return [p.table, p.open_button, p.quote_button, p.report_button, p.delete_button]
 
     def has_more(self):
         return self.page.has_more()
@@ -343,7 +343,10 @@ class CompletedListAdapter(ListAdapter):
 
     def buttons(self):
         p = self.page
-        return {"open": p.open_button, "primary": p.open_button, "document": p.quote_button}
+        return {"open": p.open_button, "primary": p.open_button, "document": p.quote_button, "remove": p.delete_button}
+
+    def trash(self):
+        return bool(self.window.manager and not self.window.task and not self.page.blocked and not getattr(self.window, "demo_mode", False))
 
     def actions(self):
         p = self.page

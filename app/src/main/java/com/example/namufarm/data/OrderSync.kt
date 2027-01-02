@@ -117,7 +117,7 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
     fun clearUnsubmittedLinks(rows: List<PendingSyncEntity>) {
         check(canClear(rows))
         val remove = rows.filter { it.syncType == PendingSyncType.ORDER_V2 }.map { localNumber(work(it)) }.distinct()
-            .filter { link(it)?.getAsJsonObject("last") == null }
+            .filter { link(it)?.getAsJsonObject("last") == null && link(it)?.get("deleted")?.asBoolean != true }
         val edit = prefs.edit(); remove.forEach { edit.remove(key("link", it)) }
         check(edit.commit()) { "미전송 연결 기록을 정리하지 못해 대기를 보존합니다." }
     }
@@ -238,6 +238,32 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
     private fun newLink(localNumber: String, serverNumber: String) = JsonObject().apply {
         addProperty("localNumber", localNumber); addProperty("serverNumber", serverNumber)
     }
+    /** A verified deletion is terminal for this exact linked order, including queued device edits. */
+    private suspend fun applyDeletion(state: JsonObject, receipt: JsonObject) {
+        val local = OrderProtocol.text(state, "localNumber")
+        val server = OrderProtocol.text(state, "serverNumber")
+        check(receipt.get("deleted")?.asBoolean == true && OrderProtocol.text(receipt, "orderNumber") == server)
+        OrderProtocol.number(receipt, "revision", 1)
+        OrderProtocol.number(receipt, "sequence", 1)
+        val orders = dao.findOrdersByNumber(local)
+        check(orders.size <= 1) { "기기 주문번호가 중복되어 삭제를 보류합니다." }
+        val queued = pending(local)
+        if (queued.any { it.syncType != PendingSyncType.ORDER_V2 || OrderProtocol.text(work(it), "kind") != "delete" }) {
+            // Preserve conflicting drafts separately, never as a live order or upload.
+            write(key("archive", uid()), JsonObject().apply {
+                addProperty("localNumber", local)
+                add("order", json.toJsonTree(orders))
+                add("pending", json.toJsonTree(queued))
+                add("link", state.deepCopy())
+            })
+        }
+        cache(receipt)
+        saveLink(newLink(local, server).apply { addProperty("deleted", true) })
+        database.withTransaction {
+            dao.deleteOrderByNumber(local)
+            queued.forEach { dao.deletePendingSync(checkNotNull(it.syncId)) }
+        }
+    }
     private fun accept(state: JsonObject, row: JsonObject) {
         val old = state.getAsJsonObject("last")
         if (old == null || OrderProtocol.number(OrderProtocol.obj(old, "metadata"), "revision", 1) <=
@@ -277,21 +303,25 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
                 val row = item.asJsonObject
                 if (row.get("expired")?.asBoolean == true) {
                     if (row.get("deleted")?.asBoolean == true) {
-                        cache(row)
-                        val state = links().singleOrNull { it.get("serverNumber")?.asString == OrderProtocol.text(row, "orderNumber") }
-                        if (state != null) {
-                            val local = OrderProtocol.text(state, "localNumber")
-                            if (pending(local).isNotEmpty()) blocked = "서버에서 삭제된 주문 $local 에 기기 수정이 남아 있습니다. 주문 연결을 확인해주세요."
-                            else {
-                                state.addProperty("deleted", true); saveLink(state)
-                                database.withTransaction { dao.deleteOrderByNumber(local) }
+                        val number = OrderProtocol.text(row, "orderNumber")
+                        val matches = links().filter { it.get("serverNumber")?.asString == number }
+                        check(matches.size <= 1) { "서버 주문번호 연결이 중복되어 삭제를 보류합니다." }
+                        val state = matches.singleOrNull()
+                        if (state != null) applyDeletion(state, row)
+                        else {
+                            cache(row)
+                            if (dao.findOrdersByNumber(number).isNotEmpty()) {
+                                blocked = "서버에서 삭제된 주문 $number 의 기기 연결을 확인해주세요. 번호만으로 삭제하지 않았습니다."
                             }
                         }
                     }
                     continue // Archived rows without identity cannot delete a guessed local order.
                 }
-                cache(row)
                 val number = serverNumber(row)
+                check(lastFor(number)?.get("deleted")?.asBoolean != true) {
+                    "이미 삭제된 서버 주문이 다시 조회되어 기존 삭제 기록을 유지합니다."
+                }
+                cache(row)
                 val matches = links().filter { it.get("serverNumber")?.asString == number }
                 check(matches.size <= 1) { "서버 주문번호 연결이 중복돼 있습니다. 기존 자료를 유지합니다." }
                 var state = matches.singleOrNull()
@@ -352,7 +382,7 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
             for (row in dao.getAllPendingSync()) {
                 if (row.syncType != PendingSyncType.ORDER_V2) continue
                 val number = localNumber(work(row))
-                if (number in blockedNumbers) continue
+                if (number in blockedNumbers || !dao.getAllPendingSync().any { it.syncId == row.syncId }) continue
                 try { push(row); sent++ } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     val message = orderError(e)
@@ -460,8 +490,13 @@ class OrderSync(private val database: AppDatabase, private val gateway: Operatio
             check(response.get("deleted")?.asBoolean == true && response.get("orderNumber") == body.get("orderNumber") && response.get("revision") == body.get("revision")) {
                 "주문 삭제 응답이 보낸 번호·revision과 다릅니다. 대기를 유지합니다."
             }
-            state.addProperty("deleted", true); saveLink(state)
-            database.withTransaction { dao.deleteOrderByNumber(local); dao.deletePendingSync(id) }
+            val receipt = JsonObject().apply {
+                addProperty("expired", true); addProperty("deleted", true)
+                add("orderNumber", response.get("orderNumber").deepCopy())
+                add("revision", response.get("revision").deepCopy())
+                addProperty("sequence", OrderProtocol.number(response, "sequence", 1))
+            }
+            applyDeletion(state, receipt)
         } else {
             val meta = OrderProtocol.obj(body, "metadata")
             check(response.get("saved")?.asBoolean == true && response.get("orderNumber") == meta.get("orderNumber") &&

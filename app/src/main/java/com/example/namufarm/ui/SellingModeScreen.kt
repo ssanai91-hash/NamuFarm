@@ -1975,7 +1975,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
             title = { Text(" 주문 영구 삭제", fontWeight = FontWeight.Bold, color = NamuColors.danger) },
             text = {
                 Text(
-                    "이 작업은 되돌릴 수 없으며,\n구글 시트와 앱에서 이 주문 번호(${orderToDelete!!.orderNumber})가 완전히 사라집니다.\n정말 삭제하시겠습니까?",
+                    "이 작업은 되돌릴 수 없으며,\n서버와 이 앱에서 주문(${orderToDelete!!.orderNumber})을 삭제합니다. 나피와 다른 기기는 동기화 시 반영됩니다.\n정말 삭제하시겠습니까?",
                     fontWeight = FontWeight.Bold
                 )
             },

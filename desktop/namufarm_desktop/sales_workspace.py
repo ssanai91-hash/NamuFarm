@@ -52,6 +52,8 @@ class SalesWorkspace:
         operations = self.vault.pending()
         dirty = {self._operation_number(op) for op in operations if op["action"] == "save_sale"}
         hidden = set(self.vault.preference("hidden_sales", []))
+        deleted = set(self.vault.snapshot_marker().get("deletedSales", []))
+        deleting = {self._operation_number(op) for op in operations if op["action"] == "delete_sale"}
         sources = {self.decode_sale(r)["order"].get("sourceRequestId"): n for n, r in existing.items()
                    if self.decode_sale(r)["order"].get("sourceRequestId")}
         seen, accepted, conflicts = set(), set(), []
@@ -63,7 +65,7 @@ class SalesWorkspace:
             require(number not in seen, "가져올 파일에 주문번호가 중복되었습니다.")
             seen.add(number)
             integer(row.get("sequence", 0), 0)
-            if number in hidden:
+            if number in hidden or number in deleted or number in deleting:
                 skipped += 1
                 continue
             source = private["order"].get("sourceRequestId")
@@ -116,6 +118,10 @@ class SalesWorkspace:
         if not connected:
             self._sales_connection()
         rows, cursor, deleted = self._pages("list_sales", "sales")
+        marker = self.vault.snapshot_marker()
+        require(cursor >= marker["sales"] and set(marker.get("deletedSales", [])) <= deleted
+                and not {r["metadata"]["orderNumber"] for r in rows}.intersection(deleted),
+                "서버 판매 삭제 이력이 이전 상태여서 기존 자료를 유지합니다.")
         self.vault.backup("download_sales", min_interval=60 * 60)
         # Download never uploads an old local edit. Keep it in encrypted recovery history.
         self.vault.apply_server_sales(rows, cursor, deleted)
@@ -131,14 +137,16 @@ class SalesWorkspace:
         remote, _, deleted = self._pages("list_sales", "sales")
         remote = {r["metadata"]["orderNumber"]: r for r in remote}
         local = {r["metadata"]["orderNumber"]: r for r in self.vault.rows("sales")}
+        deleting = {self._operation_number(op) for op in self.vault.pending() if op["action"] == "delete_sale"}
         pending = [op for op in self.vault.pending() if op["action"] == "save_sale"
+                   and self._operation_number(op) not in deleting
                    and (numbers is None or self._operation_number(op) in numbers)]
         queued = {self._operation_number(op) for op in pending}
         # Imported revision-1 rows can be backed up even if the originating PC had no journal.
         for number, row in local.items():
             if numbers is not None and number not in numbers:
                 continue
-            if number in queued:
+            if number in queued or number in deleting:
                 continue
             old = remote.get(number)
             if old and old["fingerprint"] == row["fingerprint"]:

@@ -331,26 +331,37 @@ class Vault:
             return identifier
 
     def apply_server_sales(self, sales, cursor, deleted):
-        """A validated server snapshot replaces the sales replica, regardless of outbox."""
+        """Replace the sales replica; preserve unacknowledged deletion intents for retry."""
         with self.mutex, self._db() as db:
             incoming = {r["metadata"]["orderNumber"]: r for r in sales}
             old = [self._open(blob, "sales:" + key) for key, blob in
                    db.execute("SELECT id,body FROM cache WHERE kind='sales'")]
             operations = [self._open(blob, "outbox:" + key) for key, blob in db.execute("SELECT id,body FROM outbox")]
             writes = [op for op in operations if op["action"] in ("save_sale", "delete_sale")]
+            # Keep delete intents until a server DONE tombstone is received. A normal download
+            # must not discard a deletion whose response was lost or which has not yet arrived.
+            awaiting = [op for op in writes if op["action"] == "delete_sale"
+                        and op["payload"]["orderNumber"] not in deleted]
+            awaiting_ids = {op["id"] for op in awaiting}
+            awaiting_numbers = {op["payload"]["orderNumber"] for op in awaiting}
+            finished = [op for op in writes if op["id"] not in awaiting_ids]
+            for row in old:
+                number = row["metadata"]["orderNumber"]
+                if number in awaiting_numbers and number not in incoming:
+                    incoming[number] = row
             dirty = {op.get("payload", {}).get("metadata", {}).get("orderNumber")
-                     or op.get("payload", {}).get("orderNumber") for op in writes}
+                     or op.get("payload", {}).get("orderNumber") for op in finished}
             preserved = [r for r in old if r["metadata"]["orderNumber"] in dirty
                          or r["metadata"]["orderNumber"] not in incoming
                          or (r["fingerprint"] != incoming[r["metadata"]["orderNumber"]]["fingerprint"]
                              and r["metadata"]["revision"] >= incoming[r["metadata"]["orderNumber"]]["metadata"]["revision"])]
-            if writes or preserved:
-                self._archive_in_db(db, "서버 판매자료 우선 반영", {"sales": preserved, "operations": writes})
+            if finished or preserved:
+                self._archive_in_db(db, "서버 판매자료 우선 반영", {"sales": preserved, "operations": finished})
             db.execute("DELETE FROM cache WHERE kind='sales'")
-            for row in sales:
+            for row in incoming.values():
                 key = self._index("sales", row["metadata"]["orderNumber"])
                 db.execute("INSERT INTO cache VALUES ('sales',?,?)", (key, self._seal(row, "sales:" + key)))
-            for op in writes:
+            for op in finished:
                 db.execute("DELETE FROM outbox WHERE id=?", (op["id"],))
             scope = "workspace:hidden_sales"
             db.execute("INSERT OR REPLACE INTO config VALUES (?,?)", (scope, self._seal([], scope)))
