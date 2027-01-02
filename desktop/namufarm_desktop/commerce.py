@@ -31,6 +31,29 @@ def payment_notice(draft):
     return f"입금계좌 안내 : {account}"
 
 
+SELLER_FREIGHT = "판매자 부담(무료)"
+
+
+def seller_pays_freight(draft):
+    """선불 0원은 판매자가 택배비를 부담하기로 한 견적이다."""
+    return bool(draft.get("isPrepaid")) and not int(draft.get("shippingFee", 0) or 0)
+
+
+def freight_terms(draft):
+    """고객에게 나가는 택배비 조건. 문자·메일·공식견적서가 함께 쓴다."""
+    fee = int(draft.get("shippingFee", 0) or 0)
+    if draft.get("isPrepaid"):
+        return f"선불 {fee:,}원" if fee else SELLER_FREIGHT
+    return f"후불 / 선불 시 {fee:,}원" if fee else "후불"
+
+
+def official_freight_note(draft):
+    """공식견적서 중요사항에 적는 택배비 문구."""
+    if seller_pays_freight(draft):
+        return "택배비 : " + SELLER_FREIGHT
+    return "택배비 " + freight_terms(draft) + (" (총금액 포함)" if draft.get("isPrepaid") else "")
+
+
 def payment_confirmation_message(draft):
     """Payment notice for the saved confirmed quotation, including its delivery fee."""
     amount = draft_amounts(draft)["total"]
@@ -43,8 +66,7 @@ def payment_confirmation_message(draft):
         if item_specification(item):
             lines.append("규격 : " + item_specification(item))
         lines.append("")
-    fee = int(draft.get("shippingFee", 0) or 0)
-    lines.extend([f"택배비 : 선불 {fee:,}원" if draft.get("isPrepaid") else "택배비 : 후불",
+    lines.extend(["택배비 : " + (freight_terms(draft) if draft.get("isPrepaid") else "후불"),
                   f"총 주문금액 : {amount:,}원", "-" * 53, "",
                   f"{amount:,}원 입금 확인했습니다.", "주문하신 묘목을 준비하겠습니다.", "",
                   "문의 : 010-4446-0304", "감사합니다."])
@@ -250,8 +272,7 @@ def quote_document(draft):
                           "sourceRequestId": draft["sourceRequestId"] or None},
             "issuer": copy.deepcopy(draft["issuer"]), "lines": lines, "supplyAmount": amounts["supply"], "taxAmount": amounts["tax"],
             "totalAmount": amounts["total"],
-            "shippingNote": (f"택배비 선불 {draft['shippingFee']:,}원 · 합계 포함" if draft["isPrepaid"]
-                             else f"택배비 후불 · 선불 시 {draft['shippingFee']:,}원"),
+            "shippingNote": official_freight_note(draft),
             "validUntil": draft["validUntil"], "notes": draft["note"].replace("\t", " "),
             "customerRequestNote": draft.get("requestNote", ""), "paymentAccount": draft.get("paymentAccount", "")}
 
@@ -469,11 +490,7 @@ def official_quote_html(draft):
                 "<td></td><td></td><td></td></tr>"
             )
 
-    shipping_note = (
-        f"택배비 선불 {int(draft.get('shippingFee', 0) or 0):,}원 · 합계 포함"
-        if draft.get("isPrepaid")
-        else f"택배비 후불 · 선불 시 {int(draft.get('shippingFee', 0) or 0):,}원"
-    )
+    shipping_note = official_freight_note(draft)
     payment = payment_account_text(draft)
     note = draft.get("note", "").strip() or "별도 요청사항 없음"
     fax = "732-0981"

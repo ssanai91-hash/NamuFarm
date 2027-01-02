@@ -1,5 +1,7 @@
 package com.example.namufarm.quotemode
 
+import com.example.namufarm.domain.order.freightTerms
+import com.example.namufarm.domain.order.ShippingCharge
 import com.example.namufarm.ui.theme.*
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.BorderStroke
@@ -195,7 +197,14 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
             if (draft != initial) discard = true else onDismiss()
         }
     }
-    fun submit(action: QuoteDelivery) {
+    // Prepaid 0원 means the seller covers delivery; confirm once until the charge changes.
+    var sellerFreightConfirmed by remember(draft.prepaid, draft.fee) { mutableStateOf(false) }
+    var freightAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun withFreightConfirmed(action: () -> Unit) {
+        if (draft.prepaid && draft.fee.trim().toIntOrNull() == 0 && !sellerFreightConfirmed) freightAction = action
+        else action()
+    }
+    fun submit(action: QuoteDelivery) = withFreightConfirmed {
         try {
             draft.validate(action)
             error = null
@@ -204,7 +213,7 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
             error = if (e is ArithmeticException) "견적 수량이나 금액이 너무 큽니다." else e.message
         }
     }
-    fun openFormalQuote() {
+    fun openFormalQuote() = withFreightConfirmed {
         try {
             val current = draft.copy(recipient = draft.recipient.copy(formalQuoteRequested = true))
             current.validate(QuoteDelivery.COMPLETE)
@@ -226,7 +235,7 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val quantity = draft.rows.sumOf { it.quantity.toLongOrNull() ?: 0L }
             Text("합계 · ${String.format("%,d", quantity)}주 · " +
-                if (draft.prepaid) "택배비 선불 ${money(draft.shipping().toLong())}" else "택배비 후불(착불)",
+                if (draft.prepaid) "택배비 ${freightTerms(true, draft.shipping().toLong())}" else "택배비 후불(착불)",
                 Modifier.weight(1f), fontSize = 14.sp, color = NamuColors.muted)
             Text(amount?.let(::money) ?: "단가 입력 필요", color = NamuColors.strong,
                 fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -398,11 +407,11 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalIconButton(onClick = { draft = draft.copy(fee = adjustedQuotePrice(draft.fee, -500)) },
+                        FilledTonalIconButton(onClick = { draft = draft.copy(fee = adjustedQuotePrice(draft.fee, -ShippingCharge.STEP)) },
                             enabled = !saving && draft.prepaid, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.Remove, "택배비 내리기") }
                         Text(if (draft.prepaid) money(draft.shipping().toLong()) else "후불(착불)", Modifier.weight(1f),
                             textAlign = TextAlign.Center, fontSize = 17.sp, color = if (draft.prepaid) NamuColors.text else NamuColors.muted)
-                        FilledTonalIconButton(onClick = { draft = draft.copy(fee = adjustedQuotePrice(draft.fee, 500)) },
+                        FilledTonalIconButton(onClick = { draft = draft.copy(fee = adjustedQuotePrice(draft.fee, ShippingCharge.STEP)) },
                             enabled = !saving && draft.prepaid, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.Add, "택배비 올리기") }
                     }
                 }
@@ -430,6 +439,17 @@ internal fun ManualQuoteEditor(request: WebQuoteRequestEntity?, saving: Boolean,
                 onPrepare = { onPrepareDocument(snapshot); initial = snapshot },
                 onOpened = { channel, _ -> formalOpenedChannels = formalOpenedChannels + channel })
         }
+    }
+    freightAction?.let { action ->
+        AlertDialog(onDismissRequest = { freightAction = null },
+            title = { Text("선불 택배비 0원") },
+            text = { Text("선불인데 택배비가 0원입니다. 판매자가 택배비를 부담하는 견적이 맞나요?") },
+            confirmButton = { TextButton(onClick = {
+                sellerFreightConfirmed = true
+                freightAction = null
+                action()
+            }) { Text("판매자가 부담") } },
+            dismissButton = { TextButton(onClick = { freightAction = null }) { Text("택배비 입력하기") } })
     }
     if (deliveryRequired) AlertDialog(onDismissRequest = { deliveryRequired = false },
         title = { Text("고객 전달 확인") },

@@ -65,7 +65,7 @@ internal fun ShippingFeeRow(
                 modifier = Modifier.size(40.dp),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Icon(Icons.Default.Remove, "택배비 500원 내리기", modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Remove, "택배비 1,000원 내리기", modifier = Modifier.size(20.dp))
             }
             Surface(
                 modifier = Modifier.weight(1.4f).semantics { if (!charge.isPrepaid) disabled() },
@@ -84,7 +84,7 @@ internal fun ShippingFeeRow(
                 modifier = Modifier.size(40.dp),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Icon(Icons.Default.Add, "택배비 500원 올리기", modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Add, "택배비 1,000원 올리기", modifier = Modifier.size(20.dp))
             }
         }
     }

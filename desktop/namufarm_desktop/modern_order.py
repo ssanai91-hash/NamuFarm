@@ -7,7 +7,7 @@ from PySide6.QtCore import QObject, QTimer, Slot
 from PySide6.QtWidgets import QApplication, QFrame
 
 from .app import money, timestamp
-from .commerce import sale_number
+from .commerce import SELLER_FREIGHT, sale_number, seller_pays_freight
 from .modern_lists import SALE_TONES
 from .modern_workbench import DialogOverlay
 from .presentation import order_stage, phone_text
@@ -98,7 +98,7 @@ class OrderOverlay(DialogOverlay):
                        "price": cell(i, 3), "amount": cell(i, 4)} for i in range(table.rowCount())],
             "itemCount": f"{len(sold)}종 · {sum(int(i.get('quantity') or 0) for i in sold):,}주",
             "total": money(meta["totalPrice"] + meta.get("taxAmount", 0)),
-            "shipText": f"선불 {money(meta['shippingFee'])} 포함" if meta["isPrepaid"] else "후불",
+            "shipText": SELLER_FREIGHT if seller_pays_freight(meta) else f"선불 {money(meta['shippingFee'])} 포함" if meta["isPrepaid"] else "후불",
             "request": d.request_note_view.toPlainText(), "note": d.note.toPlainText(), "actions": actions,
         }
 

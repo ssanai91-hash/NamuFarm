@@ -1,5 +1,6 @@
 package com.example.namufarm.quotation
 
+import com.example.namufarm.domain.order.SELLER_FREIGHT
 import com.example.namufarm.data.QuoteEntity
 import com.example.namufarm.data.WebQuoteRequestEntity
 import com.example.namufarm.domain.order.OrderAmounts
@@ -85,7 +86,8 @@ data class QuoteDocument(
             return QuoteDocument(id = id, number = "NQ-$date-${id.take(8).uppercase(Locale.US)}", sourceQuoteNumber = quote.quoteNumber, issuedAt = now,
                 customerPhone = quote.customerPhone.replace(Regex("[\\s()-]"), ""), recipient = recipient.checked(), issuer = issuer.checked(), lines = lines,
                 supplyAmount = quote.totalPrice.toLong(), taxAmount = taxAmount, totalAmount = Math.addExact(quote.totalPrice.toLong(), taxAmount),
-                shippingNote = if (quote.isPrepaid) "배송비 선불 · 합계에 포함" else "배송비 착불 · 합계에 미포함",
+                shippingNote = if (quote.isPrepaid && quote.shippingFee == 0) "택배비 : $SELLER_FREIGHT"
+                    else if (quote.isPrepaid) "배송비 선불 · 합계에 포함" else "배송비 착불 · 합계에 미포함",
                 validUntil = cleanText(validUntil, 100, true), notes = notes.trim(), paymentAccount = paymentAccount.trim(),
                 shippingPrepaid = quote.isPrepaid, quotedShippingFee = quote.shippingFee.coerceAtLeast(0).toLong()).validate()
         }

@@ -1,5 +1,6 @@
 package com.example.namufarm.quotation
 
+import com.example.namufarm.domain.order.SELLER_FREIGHT
 import android.content.Context
 import com.example.namufarm.data.WebQuoteRequestEntity
 import java.text.SimpleDateFormat
@@ -31,7 +32,8 @@ fun initialFormalQuote(request: WebQuoteRequestEntity, draft: SellerQuoteDraft,
         customerPhone = formal.phone.filter(Char::isDigit), recipient = formal.recipient.checked(),
         issuer = formal.options.issuer.checked(), lines = lines, supplyAmount = supply, taxAmount = tax,
         totalAmount = total,
-        shippingNote = if (formal.prepaid) "배송비 선불 · 합계에 포함" else "배송비 후불 · 합계에 미포함",
+        shippingNote = if (formal.prepaid && formal.shipping() == 0) "택배비 : $SELLER_FREIGHT"
+            else if (formal.prepaid) "배송비 선불 · 합계에 포함" else "배송비 후불 · 합계에 미포함",
         validUntil = formal.options.validUntil.trim(), notes = formal.options.notes.trim(),
         paymentAccount = formal.options.account.trim(), shippingPrepaid = formal.prepaid,
         quotedShippingFee = (formal.fee.toIntOrNull()?.coerceAtLeast(0) ?: 0).toLong()).validate()

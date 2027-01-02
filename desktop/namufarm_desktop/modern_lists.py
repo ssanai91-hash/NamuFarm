@@ -7,7 +7,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Slot
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
-from .commerce import draft_amounts, item_specification, sale_number, tracking_number
+from .commerce import SELLER_FREIGHT, draft_amounts, item_specification, sale_number, seller_pays_freight, tracking_number
 from .list_filters import first_date
 from .modern_ui import QQuickWidget, _load
 from .presentation import date_text, order_stage, phone_text, time_value
@@ -194,7 +194,7 @@ class QuoteListAdapter(ListAdapter):
             amount = draft_amounts(draft)
             prepaid = bool(draft.get("isPrepaid"))
             info += [["합계", won(amount["total"]), True],
-                     ["택배비", f"선불 {won(int(draft.get('shippingFee') or 0))}" if prepaid else "후불(착불)", False]]
+                     ["택배비", SELLER_FREIGHT if seller_pays_freight(draft) else f"선불 {won(int(draft.get('shippingFee') or 0))}" if prepaid else "후불(착불)", False]]
         info += [["이메일", draft.get("customerEmail") or "—", False],
                  ["공식견적서", "고객 요청" if draft.get("formalQuoteRequested") else "요청 없음", False]]
         return {**person(draft.get("customerName"), draft.get("customerPhone")), "status": self.label(status),
@@ -286,7 +286,7 @@ class SaleListAdapter(ListAdapter):
         # 저장된 금액 구성값만 보여 주고 업무 합계를 다시 계산하지 않는다(기존 상세와 같은 식).
         info = [["결제금액", won(meta["totalPrice"] + meta.get("taxAmount", 0)), True],
                 ["묘목 금액", won(meta["totalPrice"] - (meta.get("shippingFee", 0) if prepaid else 0)), False],
-                ["택배비", f"선불 {won(meta.get('shippingFee', 0))}" if prepaid else "후불", False],
+                ["택배비", SELLER_FREIGHT if seller_pays_freight(meta) else f"선불 {won(meta.get('shippingFee', 0))}" if prepaid else "후불", False],
                 ["수령인", order.get("receiverName") or "—", False], ["배송지", address or "입력 필요", False]]
         if tracking_number(order):
             info.append(["송장번호", tracking_number(order), False])

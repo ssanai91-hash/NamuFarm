@@ -447,7 +447,7 @@ Rectangle {
                     x: 20; height: parent.height
                     spacing: 12
                     T { anchors.verticalCenter: parent.verticalCenter; text: "택배비"; size: 18; font.bold: true; color: root.amber }
-                    T { visible: root.locked; anchors.verticalCenter: parent.verticalCenter; text: root.ship.prepaid ? "선불  " + root.ship.fee.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "원" : "후불(착불)"; size: 18; font.bold: true; color: root.ink }
+                    T { visible: root.locked; anchors.verticalCenter: parent.verticalCenter; text: root.ship.prepaid && root.ship.fee === "0" ? "판매자 부담(무료)" : root.ship.prepaid ? "선불  " + root.ship.fee.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "원" : "후불(착불)"; size: 18; font.bold: true; color: root.ink }
                     Rectangle {
                         visible: !root.locked
                         anchors.verticalCenter: parent.verticalCenter
@@ -482,7 +482,7 @@ Rectangle {
                         onEdited: (v) => namufarm.setFee(v)
                     }
                     Btn { visible: root.ship.prepaid && !root.locked; anchors.verticalCenter: parent.verticalCenter; width: 44 * root.k; height: 42 * root.k; text: "+"; size: 21; onClicked: { root.settle(); namufarm.stepFee(1) } }
-                    T { anchors.verticalCenter: parent.verticalCenter; text: root.ship.prepaid ? (root.ship.fee === "0" ? (root.locked ? "판매자 부담" : "원 · 판매자 부담") : root.locked ? "합계에 포함" : "원 · 합계에 포함") : "합계에 포함하지 않음"; size: 15; color: root.soft }
+                    T { anchors.verticalCenter: parent.verticalCenter; text: root.ship.prepaid ? (root.ship.fee === "0" ? (root.locked ? "선불 0원" : "원 · 판매자 부담") : root.locked ? "합계에 포함" : "원 · 합계에 포함") : "합계에 포함하지 않음"; size: 15; color: root.soft }
                 }
             }
         }

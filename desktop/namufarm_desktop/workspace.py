@@ -25,7 +25,8 @@ from .ui_theme import (align_table, fit_fhd_workspace, scroll_dialog, scroll_pag
                        work_window_header, set_button_tier)
 from .ui_icons import set_button_icon, ui_icon
 from .app import MainWindow, Task, table, fill_table, money, timestamp
-from .commerce import (ISSUER, new_draft, new_manual_draft, draft_amounts, validate_draft, quote_html, quote_document_html, shipping_html,
+from .commerce import (SELLER_FREIGHT, freight_terms, official_freight_note, seller_pays_freight,
+                       ISSUER, new_draft, new_manual_draft, draft_amounts, validate_draft, quote_html, quote_document_html, shipping_html,
                        shipping_problem, parse_tracking_csv, tracking_number, payment_account_text, payment_notice, quote_delivery_fingerprint,
                        payment_confirmation_message, seller_note_draft, customer_note, tracking_fields, shipping_prepared,
                        shipping_ready, TRACKING_PREFIX, sale_number, normalize_sms_recipient, item_specification, validate_working_draft)
@@ -82,6 +83,8 @@ FREIGHT_DEFAULT, FREIGHT_STEP = 5000, 1000  # 선불 택배비 기본값과 − 
 
 
 def quote_freight_text(draft):
+    if seller_pays_freight(draft):
+        return "택배비 " + SELLER_FREIGHT
     return f"선불 택배비 {draft['shippingFee']:,}원" if draft["isPrepaid"] else "택배비 후불 · 별도"
 
 
@@ -607,11 +610,7 @@ def render_official_quote_image(draft, *, _page=None):
     fitted_text((left, notes_top, 200, bottom - notes_top), "중요사항", 18, False)
 
     payment = payment_account_text(draft)
-    shipping_note = (
-        f"택배비 선불 {int(draft.get('shippingFee', 0) or 0):,}원 (총금액 포함)"
-        if draft.get("isPrepaid")
-        else f"택배비 후불 / 선불 시 {int(draft.get('shippingFee', 0) or 0):,}원"
-    )
+    shipping_note = official_freight_note(draft)
     fitted_text((228, 1091, 672, 25), f"1. {payment}", 14,
                 align=Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     fitted_text((228, 1119, 672, 25), "2. 견적후 일정기간후 금액변동 있을수 있음.", 14,
@@ -2614,13 +2613,9 @@ class QuoteSmsDialog(DeliveryRecoveryTools, QDialog):
         if self.draft.get("note", "").strip():
             lines.extend(["요청사항 : " + self.draft["note"].strip(), ""])
         total = draft_amounts(self.draft)["total"]
-        shipping_fee = int(self.draft.get("shippingFee", 0) or 0)
-        if self.draft.get("isPrepaid"):
-            shipping_line = f"택배비 : 선불 {shipping_fee:,}원"
-            total_line = f"총금액 : {total:,}원 (택배비 포함)"
-        else:
-            shipping_line = f"택배비 : 후불 / 선불 시 {shipping_fee:,}원"
-            total_line = f"총금액 : {total:,}원"
+        shipping_line = "택배비 : " + freight_terms(self.draft)
+        included = self.draft.get("isPrepaid") and not seller_pays_freight(self.draft)
+        total_line = f"총금액 : {total:,}원" + (" (택배비 포함)" if included else "")
         lines.extend([
             shipping_line,
             total_line,
@@ -2972,13 +2967,9 @@ class QuoteEmailDialog(DeliveryRecoveryTools, QDialog):
         if self.draft.get("note", "").strip():
             item_lines.extend(["요청사항 : " + self.draft["note"].strip(), ""])
         total = draft_amounts(self.draft)["total"]
-        shipping_fee = int(self.draft.get("shippingFee", 0) or 0)
-        if self.draft.get("isPrepaid"):
-            shipping_line = f"택배비 : 선불 {shipping_fee:,}원"
-            total_line = f"총금액 : {total:,}원 (택배비 포함)"
-        else:
-            shipping_line = f"택배비 : 후불 / 선불 시 {shipping_fee:,}원"
-            total_line = f"총금액 : {total:,}원"
+        shipping_line = "택배비 : " + freight_terms(self.draft)
+        included = self.draft.get("isPrepaid") and not seller_pays_freight(self.draft)
+        total_line = f"총금액 : {total:,}원" + (" (택배비 포함)" if included else "")
 
         return "\n".join([
             f"{customer}님, 안녕하세요.",
@@ -3217,7 +3208,7 @@ class QuoteDeliveryDialog(QuoteDialog):
         prepaid = bool(self.original_quote.get("isPrepaid"))
         fee = int(self.original_quote.get("shippingFee", 0) or 0) if prepaid else 0
         values = ("택배비 (견적 당시)", "", f"{fee:,}", "", "—",
-                  "선불 · 합계 포함" if prepaid else "후불 · 별도")
+                  SELLER_FREIGHT if prepaid and not fee else "선불 · 합계 포함" if prepaid else "후불 · 별도")
         for column, value in enumerate(values):
             cell = QTableWidgetItem(value)
             cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -3772,7 +3763,8 @@ QDialog#quoteWorkbench[compactLayout="true"] QFrame#workbenchShipping QLabel#wor
         item_summary.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         totals = QHBoxLayout(item_summary)
         totals.setContentsMargins(16, 8, 16, 8)
-        shipping_text = f"선불 {money(self.meta['shippingFee'])} 포함" if self.meta["isPrepaid"] else "후불"
+        shipping_text = (SELLER_FREIGHT if seller_pays_freight(self.meta) else
+                         f"선불 {money(self.meta['shippingFee'])} 포함" if self.meta["isPrepaid"] else "후불")
         totals.addStretch(1)
         total_text = money(self.meta["totalPrice"] + self.meta.get("taxAmount", 0))
         totals.addWidget(label(f"총금액  {total_text} ({shipping_text})", "salesTotal"))
@@ -6232,7 +6224,8 @@ class SellerWindow(MainWindow):
         self.sale_detail.items(meta.get("items", []))
         # Display the existing stored components; do not recompute the business total.
         self.sale_detail.info("묘목 금액", money(meta["totalPrice"] - (meta.get("shippingFee", 0) if meta.get("isPrepaid") else 0)))
-        self.sale_detail.info("택배비", f"선불 {meta.get('shippingFee', 0):,}원" if meta.get("isPrepaid") else "후불")
+        self.sale_detail.info("택배비", SELLER_FREIGHT if seller_pays_freight(meta) else
+                              f"선불 {meta.get('shippingFee', 0):,}원" if meta.get("isPrepaid") else "후불")
         self.sale_detail.info("수령인", order.get("receiverName"))
         address = " ".join(filter(None, (order.get("roadAddress"), order.get("detailAddress"))))
         self.sale_detail.info("배송지", address or "입력 필요")

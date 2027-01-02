@@ -289,7 +289,7 @@ class WorkbenchOverlay(DialogOverlay):
             "total": {"text": self._problem(rows) if invalid else dialog.total.text(),
                       # 택배비는 금액 안내에서 떼어 합계 바로 위에 따로 보여 준다.
                       "detail": "" if invalid else dialog.amount_detail.text().replace(" · " + freight, ""),
-                      "freight": "" if invalid else ("＋ " if prepaid else "") + freight, "prepaid": prepaid, "invalid": invalid},
+                      "freight": "" if invalid else ("＋ " if freight.startswith("선불") else "") + freight, "prepaid": prepaid, "invalid": invalid},
             "sms": channel(dialog.sms_button, dialog.sms_status_badge),
             "mail": channel(dialog.email_button, dialog.email_status_badge),
             "done": {"text": dialog.confirm_button.text(), "enabled": dialog.confirm_button.isEnabledTo(dialog),

@@ -1,5 +1,6 @@
 package com.example.namufarm.quotation
 
+import com.example.namufarm.domain.order.freightTerms
 import android.content.Context
 import com.example.namufarm.data.WebQuoteRequestEntity
 import com.example.namufarm.data.remote.WebQuoteEnvelope
@@ -584,8 +585,8 @@ fun quoteWorkflowText(request: WebQuoteRequestEntity, draft: SellerQuoteDraft,
     val sellerNotes = draft.options.notes.trim().takeIf(String::isNotBlank)?.let { listOf("요청사항 : $it", "") }.orEmpty()
     val shippingFee = if (draft.prepaid) draft.shipping() else
         draft.fee.toIntOrNull()?.coerceAtLeast(0) ?: 0
-    val shippingLine = if (draft.prepaid) "택배비 : 선불 ${number(shippingFee.toLong())}원" else
-        "택배비 : 후불 / 선불 시 ${number(shippingFee.toLong())}원"
+    val shippingLine = "택배비 : ${freightTerms(draft.prepaid, shippingFee.toLong())}"
+    val feeIncluded = draft.prepaid && shippingFee > 0
     val account = draft.options.account.trim()
     val payment = when (account) {
         "", "농협 328-12-035671 / 오진웅", "농협 328-12-035671 오진웅" ->
@@ -600,7 +601,7 @@ fun quoteWorkflowText(request: WebQuoteRequestEntity, draft: SellerQuoteDraft,
             separator, "", "견적번호 : $quoteNumber", ""
         ) + items + sellerNotes + listOf(
             shippingLine,
-            if (draft.prepaid) "총금액 : ${number(total)}원  (총금액 포함)" else "총금액 : ${number(total)}원",
+            if (feeIncluded) "총금액 : ${number(total)}원  (총금액 포함)" else "총금액 : ${number(total)}원",
             "", payment, "", separator, "",
             "견적 내용을 확인하시고 궁금하신 사항은 편하게 연락 부탁드립니다.",
             "감사합니다.", "", "나무팜농원", "010-4446-0304 / 043-732-0980"
@@ -612,7 +613,7 @@ fun quoteWorkflowText(request: WebQuoteRequestEntity, draft: SellerQuoteDraft,
             separator, "견적번호 : $quoteNumber", ""
         ) + items + sellerNotes + listOf(
             shippingLine,
-            if (draft.prepaid) "총금액 : ${number(total)}원 (택배비 포함)" else "총금액 : ${number(total)}원",
+            if (feeIncluded) "총금액 : ${number(total)}원 (택배비 포함)" else "총금액 : ${number(total)}원",
             separator, "", payment, "", "감사합니다."
         )
     }

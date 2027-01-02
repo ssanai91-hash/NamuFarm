@@ -1,6 +1,8 @@
 // workspace.py render_official_quote_image와 동일하게 유지
 package com.example.namufarm.quotation
 
+import com.example.namufarm.domain.order.freightTerms
+import com.example.namufarm.domain.order.SELLER_FREIGHT
 import android.content.Context
 import android.graphics.*
 import java.io.ByteArrayOutputStream
@@ -161,7 +163,8 @@ object QuoteDocumentRenderer {
         f.text(228f, 1146f, 672f, 28f, "3. 계산서 또는 현금영수증발행은 정상가격 처리후 7일이내 발행가능함.", 13, align = Align.LEFT, minimum = 10)
         val prepaid = doc.shippingPrepaid ?: doc.lines.any(::isShipping)
         val fee = doc.quotedShippingFee ?: doc.lines.firstOrNull(::isShipping)?.unitPrice ?: 0L
-        val terms = if (prepaid) "택배비 선불 ${money(fee)}원 (총금액 포함)" else "택배비 후불 / 선불 시 ${money(fee)}원"
+        val terms = if (prepaid && fee == 0L) "택배비 : $SELLER_FREIGHT"
+            else "택배비 ${freightTerms(prepaid, fee)}" + if (prepaid) " (총금액 포함)" else ""
         f.text(228f, 1177f, 672f, 24f, "4. $terms", 13, align = Align.LEFT, minimum = 11)
         f.text(228f, 1205f, 672f, 60f, page.note, 12, align = Align.LEFT, minimum = 12, wrap = true, top = true)
         if (page.count > 1) f.text(26f, 1280f, 884f, 28f, "${page.number} / ${page.count}쪽" +

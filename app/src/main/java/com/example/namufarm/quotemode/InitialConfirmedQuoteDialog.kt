@@ -1,5 +1,6 @@
 package com.example.namufarm.quotemode
 
+import com.example.namufarm.domain.order.SELLER_FREIGHT
 import com.example.namufarm.ui.theme.*
 import android.content.Intent
 import android.net.Uri
@@ -202,7 +203,7 @@ internal fun InitialConfirmedQuoteDialog(request: WebQuoteRequestEntity, draft: 
                 if (itemAmount != null && shipping != null && tax != null) {
                     DocumentAmountRow("묘목 합계", "${resultNumber(itemAmount)}원")
                     DocumentAmountRow(if (draft?.prepaid == true) "택배비(선불)" else "택배비(후불)",
-                        if (draft?.prepaid == true) "${resultNumber(shipping)}원" else "착불")
+                        if (draft?.prepaid != true) "착불" else if (shipping.toLong() == 0L) SELLER_FREIGHT else "${resultNumber(shipping)}원")
                     if (tax > 0) DocumentAmountRow("추가 세액", "${resultNumber(tax)}원")
                     Surface(color = namuTone(0xFFEEF6FF), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),

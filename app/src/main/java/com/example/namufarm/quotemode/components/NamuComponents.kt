@@ -1,5 +1,6 @@
 package com.example.namufarm.quotemode.components
 
+import com.example.namufarm.domain.order.SELLER_FREIGHT
 import com.example.namufarm.ui.theme.namuTone
 import android.content.Intent
 import android.net.Uri
@@ -45,7 +46,7 @@ import java.util.Locale
 
 internal fun money(amount: Long): String = String.format(Locale.KOREA, "%,d원", amount)
 internal fun shippingLabel(isPrepaid: Boolean, fee: Int): String =
-    if (isPrepaid) "선불 · ${money(fee.toLong())}" else "착불"
+    if (isPrepaid && fee == 0) SELLER_FREIGHT else if (isPrepaid) "선불 · ${money(fee.toLong())}" else "착불"
 
 /** A single scrollable body with a fixed, keyboard-aware action area. */
 @Composable

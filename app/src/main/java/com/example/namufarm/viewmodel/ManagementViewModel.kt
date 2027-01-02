@@ -1,5 +1,6 @@
 package com.example.namufarm.viewmodel
 
+import com.example.namufarm.domain.order.SELLER_FREIGHT
 import android.content.Context
 import com.example.namufarm.ui.theme.NamuMessage
 import androidx.room.withTransaction
@@ -965,7 +966,7 @@ class ManagementViewModel(
         // 택배비 선불/후불 분기 처리
         if (isPrepaid) {
             sb.append("상품 합계: ${String.format("%,d", totalRetail)}원\n")
-            sb.append("배송비(선불): ${String.format("%,d", shippingFee)}원\n")
+            sb.append(if (shippingFee == 0) "배송비: $SELLER_FREIGHT\n" else "배송비(선불): ${String.format("%,d", shippingFee)}원\n")
             sb.append("총 견적 금액: ${String.format("%,d", totalRetail + shippingFee)}원\n\n")
         } else {
             sb.append("배송비: 후불(착불)\n")
@@ -1023,7 +1024,7 @@ class ManagementViewModel(
         if (quote.isPrepaid) {
             val itemTotal = quote.totalPrice - quote.shippingFee
             sb.append("상품 합계: ${String.format("%,d", itemTotal)}원\n")
-            sb.append("배송비(선불): ${String.format("%,d", quote.shippingFee)}원\n")
+            sb.append(if (quote.shippingFee == 0) "배송비: $SELLER_FREIGHT\n" else "배송비(선불): ${String.format("%,d", quote.shippingFee)}원\n")
         } else {
             sb.append("배송비: 후불(착불)\n")
         }

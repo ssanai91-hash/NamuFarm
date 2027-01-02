@@ -1,5 +1,6 @@
 package com.example.namufarm.ui
 
+import com.example.namufarm.domain.order.freightTerms
 import com.example.namufarm.quotemode.components.*
 import com.example.namufarm.ui.theme.*
 import android.content.Intent
@@ -1056,7 +1057,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                                     ) {
                                         // 배송비 텍스트 로직
                                         val shippingText = if (quote.isPrepaid) {
-                                            "선불 ${String.format("%,d", quote.shippingFee)}원"
+                                            freightTerms(true, quote.shippingFee.toLong())
                                         } else {
                                             "후불(착불)"
                                         }
@@ -1384,7 +1385,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                             // (주의: 데이터베이스 엔티티에 isPrepaid, shippingFee 변수가 있어야 에러가 안 나!)
                             if (quote.isPrepaid) {
                                 Text(
-                                    text = "선불 ${String.format("%,d", quote.shippingFee)}원",
+                                    text = freightTerms(true, quote.shippingFee.toLong()),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = NamuColors.primary
@@ -1694,7 +1695,7 @@ fun SellingModeScreen(viewModel: ManagementViewModel, onNavigateToManagement: ()
                             // (주의: 데이터베이스 엔티티에 isPrepaid, shippingFee 변수가 있어야 에러가 안 나!)
                             if (order.isPrepaid) {
                                 Text(
-                                    text = "선불 ${String.format("%,d", order.shippingFee)}원",
+                                    text = freightTerms(true, order.shippingFee.toLong()),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = NamuColors.primary

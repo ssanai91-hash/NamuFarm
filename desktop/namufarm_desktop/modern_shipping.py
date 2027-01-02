@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from .app import money
-from .commerce import customer_note, sale_number, tracking_number
+from .commerce import SELLER_FREIGHT, customer_note, sale_number, seller_pays_freight, tracking_number
 from .modern_lists import item_rows, person, unique_keys
 from .modern_ui import QQuickWidget, _load
 from .presentation import date_text, time_value
@@ -121,7 +121,7 @@ class ModernShipping(QWidget):
         buyer, receiver = order.get("customerName") or "", order.get("receiverName") or ""
         info = ([["주문자", buyer]] if buyer and receiver and buyer != receiver else []) + [
                 ["배송지", (f"({zip_no}) " if zip_no else "") + (cell(3) or "주소 없음")],
-                ["택배비", f"선불 {money(meta.get('shippingFee', 0))}" if meta.get("isPrepaid") else "후불(착불)"],
+                ["택배비", SELLER_FREIGHT if seller_pays_freight(meta) else f"선불 {money(meta.get('shippingFee', 0))}" if meta.get("isPrepaid") else "후불(착불)"],
                 ["결제금액", cell(8)]]
         if cell(7) != "—":
             info.append(["배송완료일", cell(7)])

@@ -8,6 +8,7 @@ import com.example.namufarm.domain.order.OrderSummaryCodec
 import com.example.namufarm.domain.order.OrderAmounts
 import com.example.namufarm.domain.order.OrderLine
 import com.example.namufarm.domain.order.OrderLineSource
+import com.example.namufarm.domain.order.ShippingCharge
 import com.google.gson.Gson
 
 enum class QuoteDelivery { SAVE, SMS, EMAIL, COMPLETE }
@@ -70,7 +71,7 @@ data class SellerQuoteDraft(
                 SellerQuoteRow(row.species, row.specification, row.quantity.toString(), "2000")
             } } ?: listOf(SellerQuoteRow()),
             phone = request?.customerPhone.orEmpty(), recipient = request?.let(QuoteRecipient::from) ?: QuoteRecipient(),
-            prepaid = request != null, fee = if (request != null) "6000" else "0",
+            prepaid = request != null, fee = ShippingCharge.DEFAULT_FEE.toString(),
             options = QuoteIssueOptions(issuer = issuer)
         )
     }
