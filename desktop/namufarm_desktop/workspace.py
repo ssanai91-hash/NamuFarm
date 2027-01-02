@@ -4525,24 +4525,34 @@ class SellerWindow(MainWindow):
         if not hasattr(self, "ui_settings"):
             return
         self.update_responsive_layout()
-        self.fit_sidebar()
+        QTimer.singleShot(0, self, self.fit_sidebar)  # 왼쪽 메뉴의 새 높이가 정해진 뒤에 계산한다.
 
     def fit_sidebar(self):
         """창이 낮으면 메뉴 높이와 간격을 조금씩 줄여 왼쪽 메뉴에 세로 스크롤이 생기지 않게 한다."""
         if not hasattr(self, "_nav_height") or not hasattr(self, "sidebar_scroll"):
             return
-        layout, menus = self.sidebar.layout(), [self.home_nav, *self.nav]
-        room, spacing = self.sidebar_scroll.viewport().height(), 6 if self._responsive_state[0] else 8
+        layout = self.sidebar.layout()
+        rows = {self.home_nav, *(nav.parentWidget() for nav in self.nav)}
+        items = [layout.itemAt(i) for i in range(layout.count())]
+        others = sum(item.sizeHint().height() for item in items
+                     if item.widget() not in rows and (item.widget() is None or not item.widget().isHidden()))
+        margins, count = layout.contentsMargins(), len(items)
+        room = self.sidebar_scroll.viewport().height() - margins.top() - margins.bottom() - others
+        spacing = 6 if self._responsive_state[0] else 8
         for height in range(self._nav_height, 37, -2):
             gap = max(2, spacing - (self._nav_height - height) // 2)
-            layout.setSpacing(gap)
-            for nav in menus:
-                nav.setFixedHeight(height)
-            for badge in self.nav_badges.values():
-                badge.setFixedHeight(min(38, height - 4))
-            layout.invalidate()
-            if self.sidebar.minimumSizeHint().height() <= room:
+            if height * len(rows) + gap * count <= room:
                 break
+        if getattr(self, "_sidebar_fit", None) == (height, gap):
+            return
+        self._sidebar_fit = (height, gap)
+        layout.setSpacing(gap)
+        # 높이는 스타일로만 정한다. 위젯에 직접 지정하면 메뉴를 누를 때(스타일 재적용) 원래 높이로 돌아가 밀린다.
+        self.sidebar.setStyleSheet(
+            f"#sidebar NavigationButton{{min-height:{height}px;max-height:{height}px;}}"
+            f'#sidebar NavigationButton[keyboardFocus="true"]{{min-height:{height - 4}px;max-height:{height - 4}px;}}')
+        for badge in self.nav_badges.values():
+            badge.setFixedHeight(min(38, height - 4))
 
     def apply_design_scale(self, large):
         app = QApplication.instance()
@@ -4550,7 +4560,7 @@ class SellerWindow(MainWindow):
         self.ui_settings.setValue("ui/largeFont", bool(large))
         self._responsive_state = None
         self.update_responsive_layout()
-        self.fit_sidebar()
+        QTimer.singleShot(0, self, self.fit_sidebar)
         if self.workspace_ready:
             self.refresh_storage_status()
             self.refresh_request_detail()
@@ -4573,11 +4583,10 @@ class SellerWindow(MainWindow):
         app.setStyleSheet(style)
         self.setStyleSheet(style)
         self.sidebar_scroll.setFixedWidth((248 if narrow else 264) + (20 if large else 0))
-        self.sidebar.layout().setSpacing(6 if compact else 8)
         self.sidebar.layout().setContentsMargins(12, 16, 12, 16)
         self.brand_panel.layout().setContentsMargins(8, 10, 8, 10)
         nav_height = (52 if large else 48) if compact else (56 if large else 52)
-        self._nav_height = nav_height
+        self._nav_height, self._sidebar_fit = nav_height, None  # fit_sidebar가 높이와 간격을 정한다.
         self.page_content_layout.setContentsMargins(16, 0, 16, 0)
         self.page_content_layout.setSpacing(10)
         self.page_header_layout.setSpacing(10)
