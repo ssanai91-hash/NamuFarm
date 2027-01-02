@@ -5222,23 +5222,32 @@ class SellerWindow(MainWindow):
         header.addWidget(label("오늘의 업무", "sectionTitle"))
         layout.addLayout(header)
         self.dashboard_values = {}
+        # 2027-01-02: 카드 높이는 QSS로 지정한다(전역 QPushButton min-height가 setMinimumHeight를 덮어써 카드가 짓눌렸음).
+        # 위쪽 업무색 띠 + 위 밝고 아래 어두운 면 + 아래 그림자 테두리로 입체감을 준다.
+        def dashboard_box(accent, height, radius):
+            return (f"QPushButton{{min-height:{height}px;max-height:{height + 40}px;padding:0;text-align:left;"
+                    "background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #30363D,stop:1 #22262B);"
+                    f"border:1px solid #3A424B;border-top:4px solid {accent};border-bottom:3px solid #0B0D0F;border-radius:{radius}px;}}"
+                    "QPushButton:hover{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #3A424A,stop:1 #2A2F35);"
+                    f"border-color:{accent};border-bottom-color:#0B0D0F;}}"
+                    f"QPushButton:pressed{{background:#1D2125;border-bottom:1px solid {accent};}}"
+                    f"QPushButton:focus{{border-color:{accent};border-bottom-color:#0B0D0F;}}")
         cards = QHBoxLayout()
-        cards.setSpacing(14)
+        cards.setSpacing(18)
         for key, title, color in (("requests", "신규 견적", "#81B6FF"), ("quotes", "입금 대기", "#F3C377"),
                                   ("shipping", "배송 대기", "#F49797"), ("inquiries", "고객 문의", "#89C79B")):
             tile = QPushButton()
-            tile.setStyleSheet("QPushButton{background:#24282D;border:1px solid #39414A;border-radius:14px;}"
-                               "QPushButton:hover{background:#30363D;border-color:#89C79B;}"
-                               "QPushButton:focus{border-color:#89C79B;}")
-            tile.setMinimumHeight(178)
+            tile.setStyleSheet(dashboard_box(color, 160, 14))
             tile.setAccessibleName(title)
+            tile.setCursor(Qt.CursorShape.PointingHandCursor)
             tile.clicked.connect(lambda checked=False, k=key: self.open_dashboard_item(k))
             box = QVBoxLayout(tile)
-            box.setContentsMargins(20, 19, 20, 19)
+            box.setContentsMargins(22, 18, 22, 18)
+            box.setSpacing(6)
             caption = label(title)
-            caption.setStyleSheet("color:#C4CDD0;font-size:21px;")
+            caption.setStyleSheet("color:#C4CDD0;font-size:21px;font-weight:600;background:transparent;border:0;")
             value = label("—")
-            value.setStyleSheet(f"color:{color};font-size:42px;font-weight:700;")
+            value.setStyleSheet(f"color:{color};font-size:46px;font-weight:700;background:transparent;border:0;")
             for item in (caption, value):
                 item.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
                 box.addWidget(item)
@@ -5246,32 +5255,38 @@ class SellerWindow(MainWindow):
             self.dashboard_values[key] = value
             cards.addWidget(tile, 1)
         layout.addLayout(cards)
+        amounts = QHBoxLayout()
+        amounts.setSpacing(18)
         for key, title in (("today", "오늘 입금액"), ("month", "이번 달 판매액")):
             row = QPushButton()
-            row.setStyleSheet("QPushButton{background:#1C2023;border:1px solid #39414A;border-radius:12px;}"
-                              "QPushButton:hover{background:#30363D;border-color:#89C79B;}")
-            row.setMinimumHeight(84)
+            row.setStyleSheet(dashboard_box("#5E8F72", 92, 12))
             row.setAccessibleName(title)
+            row.setCursor(Qt.CursorShape.PointingHandCursor)
             row.clicked.connect(lambda checked=False, k=key: self.open_dashboard_item(k))
             inner = QHBoxLayout(row)
-            inner.setContentsMargins(22, 10, 22, 10)
+            inner.setContentsMargins(24, 10, 24, 10)
             name, value = label(title), label("—")
-            name.setStyleSheet("color:#C4CDD0;font-size:20px;")
-            value.setStyleSheet("color:#F2F4F3;font-size:29px;font-weight:700;")
+            name.setStyleSheet("color:#C4CDD0;font-size:20px;font-weight:600;background:transparent;border:0;")
+            value.setStyleSheet("color:#F2F4F3;font-size:31px;font-weight:700;background:transparent;border:0;")
             for item in (name, value):
                 item.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             inner.addWidget(name)
             inner.addStretch()
             inner.addWidget(value)
             self.dashboard_values[key] = value
-            layout.addWidget(row)
+            amounts.addWidget(row, 1)
+        layout.addLayout(amounts)
         shortcuts = QHBoxLayout()
+        shortcuts.setSpacing(18)
         self.dashboard_manual_quote = button("+ 직접 견적", self.new_manual_quote, True)
         self.dashboard_manual_quote.setMinimumHeight(48)
         self.dashboard_manual_quote.setToolTip("기존 견적 작성 창을 바로 엽니다.")
         self.dashboard_shipping_shortcut = button("송장 관리", self.open_dashboard_shipping)
         self.dashboard_shipping_shortcut.setMinimumHeight(48)
         self.dashboard_shipping_shortcut.setToolTip("주소 확인 및 배송 준비가 끝난 주문의 송장 목록을 엽니다.")
+        for shortcut in (self.dashboard_manual_quote, self.dashboard_shipping_shortcut):
+            shortcut.setStyleSheet("QPushButton{min-height:56px;font-size:18px;font-weight:700;border-radius:12px;}")
+            shortcut.setCursor(Qt.CursorShape.PointingHandCursor)
         shortcuts.addWidget(self.dashboard_manual_quote, 1)
         shortcuts.addWidget(self.dashboard_shipping_shortcut, 1)
         layout.addLayout(shortcuts)
