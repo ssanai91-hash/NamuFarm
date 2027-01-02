@@ -78,7 +78,7 @@ class QuoteWorkbenchTest(QtTestCase):
         self.assertFalse(dialog.note.isReadOnly())
         self.assertEqual('가상 수신인', dialog.customer_values['견적서 수신인'].text())
         self.assertEqual('문자 + 이메일', dialog.customer_values['수신 방법'].text())
-        self.assertEqual(6000, result['shippingFee'])
+        self.assertEqual(5000, result['shippingFee'])
         self.assertFalse(result['isPrepaid'])
 
     def test_customer_header_icons_alignment_and_bold_receipt_match_selected_design(self):
@@ -164,14 +164,14 @@ class QuoteWorkbenchTest(QtTestCase):
         dialog = self.dialog(size=(1280, 988), manager=manager)
         self.assertEqual(0, dialog.workbench_scroll.verticalScrollBar().maximum())
         dialog.shipping_prepaid.setChecked(True)
-        self.assertEqual('60,000원', dialog.total.text())
+        self.assertEqual('59,000원', dialog.total.text())
         dialog.generate_quote_button.click()
         path = dialog.generated_quote_path
         self.addCleanup(dialog.cleanup_generated_quote)
         self.assertTrue(path.is_file())
         self.assertTrue(path.read_bytes().startswith(b'%PDF'))
         self.assertEqual(path.name, dialog.quote_file_label.text())
-        self.assertEqual(6000, dialog.draft['shippingFee'])
+        self.assertEqual(5000, dialog.draft['shippingFee'])
         self.assertTrue(dialog.draft['isPrepaid'])
         manager.confirm_quote.assert_not_called()
         manager.save_draft.assert_not_called()

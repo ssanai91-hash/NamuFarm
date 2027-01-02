@@ -656,19 +656,19 @@ class SellerUiTest(QtTestCase):
         self.assertEqual(QDialog.DialogCode.Accepted, dialog.result())
 
 
-    def test_delivery_dialog_defaults_unset_web_quote_shipping_to_cod_6000(self):
+    def test_delivery_dialog_defaults_unset_web_quote_shipping_to_cod_5000(self):
         draft = draft_for_test()
         draft.update(sourceRequestId='123e4567-e89b-12d3-a456-426614174000',
                      shippingFee=0, isPrepaid=False, taxAmount=0)
         dialog = QuoteDeliveryDialog(draft, '견적확정')
         self.assertTrue(dialog.shipping_cod.isChecked())
         self.assertFalse(dialog.shipping_fee.isEnabled())
-        self.assertEqual('6000', dialog.shipping_fee.text())
+        self.assertEqual('5000', dialog.shipping_fee.text())
         self.assertEqual('20,000원', dialog.total_value.text())
         dialog.shipping_prepaid.click()
         self.app.processEvents()
         self.assertTrue(dialog.shipping_fee.isEnabled())
-        self.assertEqual('26,000원', dialog.total_value.text())
+        self.assertEqual('25,000원', dialog.total_value.text())
         self.assertTrue(dialog.draft['isPrepaid'])
         dialog.close()
 

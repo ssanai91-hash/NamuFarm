@@ -53,6 +53,7 @@ Rectangle {
         itemFlick.contentY = Math.max(0, itemFlick.contentHeight - itemFlick.height);
         cell.focusName();
     }
+    function focusFee() { feeBox.focusInput() }
     function focusFirst() { if (fields.length && fieldRepeater.itemAt(0)) fieldRepeater.itemAt(0).focusInput() }
 
     // 줄 수만 맞추고 내용은 rows[index]로 제자리 갱신한다(모델 통째 교체 금지: 입력 중인 칸이 사라짐).
@@ -238,7 +239,19 @@ Rectangle {
                         Btn { width: (docColumn.width - 8) * 0.62; height: 48 * root.k; tone: "amber"; text: root.doc.generate; size: 15; onClicked: root.act("generate") }
                         Btn { width: (docColumn.width - 8) * 0.38; height: 48 * root.k; text: "미리보기"; size: 15; enabled: root.doc.preview; onClicked: root.act("preview") }
                     }
-                    T { width: parent.width; text: root.doc.file; size: 14; color: root.doc.ready ? "#BDE6CB" : root.soft; wrapMode: Text.WrapAnywhere }
+                    Rectangle {
+                        width: parent.width; height: fileText.height + 22
+                        radius: 11
+                        color: root.doc.ready ? "#1F3328" : "#1A1D21"
+                        border.width: root.doc.ready ? 2 : 1; border.color: root.doc.ready ? "#5FAE82" : "#434C56"
+                        T {
+                            id: fileText
+                            x: 13; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 26
+                            text: root.doc.ready ? root.doc.file.replace("_공식", "_\n공식") : root.doc.file   // 번호와 문서 이름을 두 줄로
+                            size: root.doc.ready ? 18 : 15; font.bold: true; lineHeight: 1.1
+                            color: root.doc.ready ? "#D2F2DE" : root.soft; wrapMode: Text.WrapAnywhere
+                        }
+                    }
                 }
             }
         }
@@ -415,7 +428,12 @@ Rectangle {
                         }
                     }
                 }
-                T { visible: root.rows.length === 0; anchors.centerIn: parent; text: "묘목을 추가해주세요"; size: 18; color: root.soft }
+            }
+            Column {
+                visible: root.rows.length === 0
+                anchors.centerIn: itemFlick; width: itemFlick.width - 40; spacing: 8
+                T { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "견적에 담긴 묘목이 없습니다"; size: 20; font.bold: true; color: root.ink }
+                T { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "오른쪽 위 '묘목 추가'를 눌러 넣어주세요"; size: 16; color: root.soft }
             }
             Grip { flick: itemFlick; anchors.right: parent.right; anchors.rightMargin: 2; anchors.top: itemFlick.top; anchors.bottom: itemFlick.bottom }
 
@@ -453,14 +471,18 @@ Rectangle {
                             }
                         }
                     }
+                    Btn { visible: root.ship.prepaid && !root.locked; anchors.verticalCenter: parent.verticalCenter; width: 44 * root.k; height: 42 * root.k; text: "−"; size: 21; onClicked: { root.settle(); namufarm.stepFee(-1) } }
                     Box {
+                        id: feeBox
+                        objectName: "feeBox"
                         visible: root.ship.prepaid && !root.locked
                         anchors.verticalCenter: parent.verticalCenter
                         width: 120 * root.k; height: 42 * root.k
                         number: true; value: root.ship.fee; hint: "택배비"; align: TextInput.AlignRight; bold: true
                         onEdited: (v) => namufarm.setFee(v)
                     }
-                    T { anchors.verticalCenter: parent.verticalCenter; text: root.ship.prepaid ? (root.locked ? "합계에 포함" : "원 · 합계에 포함") : "합계에 포함하지 않음"; size: 15; color: root.soft }
+                    Btn { visible: root.ship.prepaid && !root.locked; anchors.verticalCenter: parent.verticalCenter; width: 44 * root.k; height: 42 * root.k; text: "+"; size: 21; onClicked: { root.settle(); namufarm.stepFee(1) } }
+                    T { anchors.verticalCenter: parent.verticalCenter; text: root.ship.prepaid ? (root.ship.fee === "0" ? (root.locked ? "판매자 부담" : "원 · 판매자 부담") : root.locked ? "합계에 포함" : "원 · 합계에 포함") : "합계에 포함하지 않음"; size: 15; color: root.soft }
                 }
             }
         }

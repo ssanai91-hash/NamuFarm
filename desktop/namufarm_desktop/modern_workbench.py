@@ -74,6 +74,12 @@ class WorkbenchBridge(QObject):
             editor = self.dialog.unit_price_editor(row)
             (editor.plus if direction > 0 else editor.minus).click()
 
+    @Slot(int)
+    def stepFee(self, direction):
+        if self.overlay.mode != "confirmed" and self.dialog.shipping_prepaid.isChecked():
+            editor = self.dialog.shipping_fee_editor
+            (editor.plus if direction > 0 else editor.minus).click()
+
     # ---- 줄 단위 동작: 누른 순간의 칸을 기억해 줄 번호가 바뀌어도 다른 줄을 건드리지 않는다 ----
     @Slot(int)
     def removeItem(self, row):
@@ -85,7 +91,7 @@ class WorkbenchBridge(QObject):
             current = self.dialog.items.row(cell) if cell is not None else -1
             if current >= 0:
                 self.dialog.items.setCurrentCell(current, COL_SPECIES)
-                self.dialog.remove_item()
+                self.dialog.ask_remove_item()
         self._later(remove)
 
     @Slot(int)
@@ -202,6 +208,14 @@ class WorkbenchOverlay(DialogOverlay):
 
     def ready(self):
         self.root.focusFirst()
+        self.dialog.focus_freight = self.focus_freight
+
+    def focus_freight(self):
+        if self.active:
+            self.setFocus()
+            QTimer.singleShot(0, self, self.root.focusFee)
+        else:
+            self.dialog.shipping_fee.setFocus()
 
     def restored(self):
         self.dialog._workbench_fit_timer.start(0)

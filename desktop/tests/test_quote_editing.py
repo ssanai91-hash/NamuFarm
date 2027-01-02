@@ -3,10 +3,12 @@ import copy
 import os
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PySide6.QtCore import Qt
 from PySide6.QtPdf import QPdfDocument
+from PySide6.QtWidgets import QMessageBox
 
 from namufarm_desktop.commerce import (new_draft, official_quote_html, quote_document,
     quote_document_html, quote_delivery_fingerprint, validate_draft)
@@ -62,7 +64,8 @@ class QuoteEditingTest(QtTestCase):
         dialog.items.item(row, 5).setText('5년생')
         self.assertEqual(2, dialog.items.rowCount())
         dialog.items.setCurrentCell(0, 0)
-        dialog.remove_item_button.click()
+        with patch('namufarm_desktop.workspace.QMessageBox.question', return_value=QMessageBox.StandardButton.Yes):
+            dialog.remove_item_button.click()
         result = dialog.collect()
         self.assertEqual(1, len(result['items']))
         self.assertEqual('블루베리', result['items'][0]['species'])

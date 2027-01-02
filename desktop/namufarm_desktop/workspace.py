@@ -78,6 +78,9 @@ def card(title):
     return frame, layout
 
 
+FREIGHT_DEFAULT, FREIGHT_STEP = 5000, 1000  # 선불 택배비 기본값과 − / + 단위
+
+
 def quote_freight_text(draft):
     return f"선불 택배비 {draft['shippingFee']:,}원" if draft["isPrepaid"] else "택배비 후불 · 별도"
 
@@ -237,9 +240,9 @@ class UnitPriceEditor(QWidget):
     STEP = 500
     MAX_PRICE = 2147483647
 
-    def __init__(self, value=2000, parent=None, *, compact=False, caption="판매 단가", grouped=False):
+    def __init__(self, value=2000, parent=None, *, compact=False, caption="판매 단가", grouped=False, step=STEP):
         super().__init__(parent)
-        self.grouped = grouped
+        self.grouped, self.step = grouped, step
         self.setObjectName("unitPriceEditor")
         large = bool(QApplication.instance().property("namufarmLargeFont"))
         control_height = 40 if compact else 44
@@ -249,10 +252,10 @@ class UnitPriceEditor(QWidget):
         row.setSpacing(6 if compact else 4)
 
         self.minus = QPushButton("-")
-        self.minus.setToolTip(caption + " 500원 내리기")
+        self.minus.setToolTip(caption + f" {self.step:,}원 내리기")
         self.minus.setFixedSize(control_width, control_height)
-        self.minus.setAccessibleName(caption + " 500원 내리기")
-        self.minus.clicked.connect(lambda: self.adjust(-self.STEP))
+        self.minus.setAccessibleName(caption + f" {self.step:,}원 내리기")
+        self.minus.clicked.connect(lambda: self.adjust(-self.step))
         row.addWidget(self.minus)
 
         price = max(0, int(value or 0))
@@ -276,10 +279,10 @@ class UnitPriceEditor(QWidget):
         row.addWidget(self.input, 1)
 
         self.plus = QPushButton("+")
-        self.plus.setToolTip(caption + " 500원 올리기")
+        self.plus.setToolTip(caption + f" {self.step:,}원 올리기")
         self.plus.setFixedSize(control_width, control_height)
-        self.plus.setAccessibleName(caption + " 500원 올리기")
-        self.plus.clicked.connect(lambda: self.adjust(self.STEP))
+        self.plus.setAccessibleName(caption + f" {self.step:,}원 올리기")
+        self.plus.clicked.connect(lambda: self.adjust(self.step))
         row.addWidget(self.plus)
 
     def text(self):
@@ -1236,7 +1239,7 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
         form.addRow(self.prepaid)
         for key, title in (('shippingFee', '배송비 (원)'), ('taxAmount', '세액 (원)')):
             if key == 'shippingFee':
-                self.shipping_fee_editor = UnitPriceEditor(draft[key], compact=True, caption="선불 택배비")
+                self.shipping_fee_editor = UnitPriceEditor(draft[key], compact=True, caption="선불 택배비", step=FREIGHT_STEP)
                 field = self.shipping_fee_editor.input
                 form.addRow(title, self.shipping_fee_editor)
             else:
@@ -1488,7 +1491,7 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
         item_tools.addWidget(section_heading("견적 품목", "leaf", 28), 1)
         self.workbench_items_hint = label("묘목명은 직접 입력하거나 초성검색 · 규격·수량은 두 번 클릭해 수정", "deliveryCaption", True)
         self.add_item_button = button("+ 묘목 추가", self.add_item)
-        self.remove_item_button = button("선택 묘목 삭제", self.remove_item)
+        self.remove_item_button = button("선택 묘목 삭제", self.ask_remove_item)
         item_tools.addWidget(self.add_item_button)
         item_tools.addWidget(self.remove_item_button)
         item_content.addLayout(item_tools)
@@ -1552,8 +1555,12 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
             choice.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
             choices.addWidget(choice)
         shipping_row.addWidget(shipping_choices)
-        self.shipping_fee_editor = UnitPriceEditor(int(self.draft.get("shippingFee") or 6000),
-                                                   compact=True, caption="선불 택배비")
+        # 선불 0원은 판매자가 부담하기로 한 금액이므로 기본값으로 덮지 않는다.
+        fee = int(self.draft.get("shippingFee") or 0)
+        self.shipping_fee_editor = UnitPriceEditor(fee if fee or self.draft.get("isPrepaid") else FREIGHT_DEFAULT,
+                                                   compact=True, caption="선불 택배비", step=FREIGHT_STEP)
+        # 이미 확정된 견적의 선불 0원은 다시 묻지 않는다.
+        self._seller_pays_freight = bool(self.items_only and self.draft.get("isPrepaid") and not fee)
         shipping_control_height = 40 if large else 36
         for control in (self.shipping_fee_editor.minus, self.shipping_fee_editor.plus):
             control.setFixedSize(shipping_control_height, shipping_control_height)
@@ -1562,6 +1569,7 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
         shipping.setMinimumHeight(shipping_control_height + 24)
         shipping.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.shipping_fee = self.shipping_fee_editor.input
+        self.focus_freight = self.shipping_fee.setFocus  # 새 화면은 자기 입력칸으로 바꿔 둔다.
         self.shipping_fee.setAccessibleName("선불 택배비 금액")
         shipping_row.addWidget(self.shipping_fee_editor)
         self.shipping_fee_unit = label("원")
@@ -1981,10 +1989,29 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
         self.working_save_status.setText("이 PC에 임시저장 완료 · 서버 반영은 ‘수정 저장’을 눌러주세요." if self.items_only else
                                        "임시저장 완료 · 수정·발송 후 견적완료까지 진행할 수 있습니다.")
 
+    def confirm_seller_freight(self, draft):
+        """선불인데 0원이면 판매자가 부담하는 것이 맞는지 한 번 확인한다. 금액을 고치면 다시 묻는다."""
+        if not self.workbench or not draft["isPrepaid"] or draft["shippingFee"]:
+            self._seller_pays_freight = False
+            return True
+        if self._seller_pays_freight or getattr(self, "confirmed_result", False):
+            return True
+        if QMessageBox.question(self, "선불 택배비 0원",
+                                "선불인데 택배비가 0원입니다.\n판매자가 택배비를 부담하는 견적이 맞나요?\n맞으면 고객 합계에 택배비를 더하지 않습니다.",
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+            self._seller_pays_freight = True
+            return True
+        self.focus_freight()
+        return False
+
     def persist_shipping(self):
         """Prepare current inputs for PDF/messages without confirming the request."""
         try:
-            self.draft = self.collect()
+            draft = self.collect()
+            if not self.confirm_seller_freight(draft):
+                return False
+            self.draft = draft
             return True
         except UserError as error:
             QMessageBox.warning(self, "견적 입력 확인", str(error))
@@ -2164,7 +2191,7 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
                     row = self.items.row(target)
                     if row >= 0:
                         self.items.setCurrentCell(row, 0)
-                        self.remove_item()
+                        self.ask_remove_item()
                 remove.clicked.connect(remove_current)
                 self.items.setCellWidget(index, 6, remove)
             self.items.setRowHeight(index, self.items.verticalHeader().defaultSectionSize())
@@ -2214,6 +2241,25 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
     def set_unit_price(self, row, value):
         """Set one request item's unit price; future Excel lookup can call this."""
         self.unit_price_editor(row).set_value(value)
+
+    def ask_remove_item(self):
+        """고른 묘목을 빼기 전에 확인한다. 묘목명·규격을 적지 않은 새 줄은 바로 뺀다."""
+        row = self.items.currentRow()
+        if row < 0:
+            return
+        cell = lambda column: self.items.item(row, column).text().strip()
+        number, name, spec, amount = self.items.item(row, 4), cell(0), cell(5), cell(2)
+        if name or spec:
+            detail = " · ".join(filter(None, (spec, cell(1) + "주" if cell(1) else "", amount + "원" if amount not in ("", "0") else "")))
+            if QMessageBox.question(self, "묘목 빼기",
+                                    f"{name or '묘목명 미입력'}" + (f"\n{detail}" if detail else "") + "\n이 묘목을 견적에서 뺄까요?",
+                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                    QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+                return
+        row = self.items.row(number)
+        if row >= 0:
+            self.items.setCurrentCell(row, 0)
+            self.remove_item()
 
     def remove_item(self):
         index = self.items.currentRow()
@@ -2324,7 +2370,7 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
             self.shipping_status.setText("선불 · 합계 포함" if prepaid else "후불 · 별도")
         elif hasattr(self, "shipping_fee_editor"):
             self.shipping_fee_editor.setEnabled(self.prepaid.isChecked())
-        invalid = False
+        invalid, draft = False, None
         try:
             draft = self.collect(False)
             self.items.blockSignals(True)
@@ -2359,6 +2405,8 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
                 )
         except UserError:
             invalid = True
+            if self.workbench and draft is not None:
+                self.set_workbench_items_count(draft["items"])  # 다 뺐거나 단가가 비어도 종·수량은 실제와 맞춘다.
             self.total.setText("판매 단가를 입력해주세요")
             self.amount_detail.setText("판매 금액 = 수량 × 판매 단가" if self.workbench else "판매 금액은 수량 × 판매 단가로 계산합니다.")
         if self.workbench and self.total.property("invalid") != invalid:
@@ -2410,6 +2458,8 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
             require(mode in ("finalize", "confirm", "save_manual"), "견적 저장·확정 또는 판매 등록을 선택해주세요.")
             require(mode != "save_manual" or self.manual_quote, "직접 작성한 견적만 수기 견적으로 저장할 수 있습니다.")
             draft = self.collect()
+            if not self.confirm_seller_freight(draft):
+                return
             if mode == "save_manual":
                 fingerprint = quote_delivery_fingerprint(draft)
                 state = self.delivery_state
@@ -3351,6 +3401,8 @@ class QuoteDeliveryDialog(QuoteDialog):
             try:
                 edited = copy.deepcopy(self.original_quote)
                 values = editor.collect()
+                if not editor.confirm_seller_freight(values):
+                    return
                 for key in ("items", "shippingFee", "isPrepaid", "note"):
                     edited[key] = values[key]
                 editor.draft = validate_draft(edited)
