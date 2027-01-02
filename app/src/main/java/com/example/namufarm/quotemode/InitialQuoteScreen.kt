@@ -186,9 +186,9 @@ internal fun InitialQuoteScreen(viewModel: InitialQuoteViewModel, connection: In
                     itemsIndexed(visibleRequests, key = { _, request -> request.requestId }) { index, request ->
                         QuoteRequestCard(request, request.customerName, request.customerPhone,
                             status = "견적 대기", date = inquiryLocalTime(request.createdAt),
-                            pending = records.any { it.request.requestId == request.requestId && awaitingAnswer(it) },
+                            pending = request.requestId in pendingIds,
                             enabled = !busy && !inbox.busy && !deleting,
-                            hasDraft = records.any { it.request.requestId == request.requestId && !awaitingAnswer(it) },
+                            hasDraft = request.requestId !in pendingIds && records.any { it.request.requestId == request.requestId },
                             onDelete = { deleteTarget = QuoteDeleteTarget(request.requestId, request.customerName,
                                 records.any { it.request.requestId == request.requestId && it.confirmationPending }) }) {
                             viewModel.useWebRequestForQuote(request); message = null
