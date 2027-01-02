@@ -133,16 +133,21 @@ internal object LanDeliveryHub {
         check(snapshot.enabled && snapshot.serviceReady)
         val op = value.getString("op")
         if (op == "ping") return JSONObject().put("state", "ready")
-        require(op in setOf("send", "status"))
+        require(op in setOf("send", "status", "cancel"))
         val id = value.getString("id").also { require(idPattern.matches(it)) }
         val fingerprint = value.getString("fingerprint").also { require(fingerprintPattern.matches(it)) }
         val prior = readReceipt(id)
         if (prior != null) {
             require(prior.getString("fingerprint") == fingerprint)
-            return prior
+            // The PC may withdraw a request only before its composer was opened.
+            if (op != "cancel" || prior.getString("state") != "waiting") return prior
+            val withdrawn = writeReceipt(id, fingerprint, "cancelled")
+            if (snapshot.activeId == id) mutable.value = snapshot.copy(activeId = null, activeState = "", request = null,
+                feedback = "PC에서 취소한 발송 요청입니다. 보내지 않았습니다.")
+            return withdrawn
         }
         // An authenticated absence check creates an irrevocable tombstone; delayed sends cannot reopen it.
-        if (op == "status") return writeReceipt(id, fingerprint, "cancelled")
+        if (op != "send") return writeReceipt(id, fingerprint, "cancelled")
         val channel = value.getString("channel")
         val recipient = value.getString("recipient")
         val body = value.getString("body")

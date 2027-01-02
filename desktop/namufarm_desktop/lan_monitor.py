@@ -4,6 +4,7 @@ import threading
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QApplication
 
+from .delivery_recovery import DeliveryRecoveryTools
 from .lan_delivery import phone_config, discover, SCOPE
 
 
@@ -16,6 +17,7 @@ class PhoneMonitor(QObject):
         self.busy = False
         self.generation = 0
         self.last_config = None
+        self.notices = []
         self.confirmed = []  # 창을 닫은 뒤 휴대폰에서 끝난 발송. 화면이 한가할 때 한 번에 반영한다.
         self.timer = QTimer(self)
         self.timer.setInterval(6000)
@@ -35,6 +37,21 @@ class PhoneMonitor(QObject):
     def idle(self):
         return (QApplication.activeModalWidget() is None and getattr(self.window, "task", None) is None
                 and getattr(self.window, "workspace_ready", False))
+
+    def can_check(self):
+        """견적 작업대가 열려 있어도 확인한다. 발송창은 스스로 확인하고, 저장 중에는 기다린다."""
+        return (getattr(self.window, "workspace_ready", False) and getattr(self.window, "task", None) is None
+                and not any(widget.isVisible() and (isinstance(widget, DeliveryRecoveryTools) or getattr(widget, "action_task", None))
+                            for widget in QApplication.topLevelWidgets()))
+
+    @staticmethod
+    def show_in_open_windows(row):
+        shown = False
+        for widget in QApplication.topLevelWidgets():
+            update = getattr(widget, "phone_delivery_result", None)
+            if callable(update) and widget.isVisible():
+                shown = bool(update(*row)) or shown
+        return shown
 
     @staticmethod
     def check_waiting(manager):
@@ -65,9 +82,9 @@ class PhoneMonitor(QObject):
             return
         self.busy = True
         generation = self.generation
-        check = self.idle()  # 발송창이 열려 있으면 그 창이 직접 확인한다.
+        check = self.can_check()
         def work():
-            done = []
+            done, notices = [], []
             try:
                 found = discover(config)
             except Exception:
@@ -75,21 +92,27 @@ class PhoneMonitor(QObject):
             if found and check:
                 try:
                     done = self.check_waiting(manager)
+                    if manager.has_lan_revocations():
+                        notices = manager.revoke_lan_requests()
                 except Exception:
-                    done = []
-            self.results.put((generation, config, found, done))
+                    pass
+            self.results.put((generation, config, found, done, notices))
         threading.Thread(target=work, name="napi-lan-monitor", daemon=True).start()
 
     def consume(self):
         if self.confirmed and self.idle():
             done, self.confirmed = self.confirmed, []
             self.window.phone_deliveries_confirmed(done)
+        if self.notices and self.idle():
+            notices, self.notices = self.notices, []
+            self.window.phone_revoke_notice(notices)
         try:
-            generation, original, found, done = self.results.get_nowait()
+            generation, original, found, done, notices = self.results.get_nowait()
         except queue.Empty:
             return
         self.busy = False
-        self.confirmed.extend(done)
+        self.confirmed.extend((row, self.show_in_open_windows(row)) for row in done)
+        self.notices.extend(notices)
         manager = getattr(self.window, "manager", None)
         try:
             current = phone_config(manager.vault) if manager else {}

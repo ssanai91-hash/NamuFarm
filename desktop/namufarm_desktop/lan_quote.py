@@ -21,6 +21,10 @@ class LanQuoteDelivery:
         self._require_no_pending_delivery(identifier)
         config = rediscover(self.vault)
         require(config, "휴대폰 연결이 끊겼습니다. 다시 연결 후 전송해주세요.")
+        for row, answer in self.revoke_lan_requests(connected=config):
+            require(answer != "sent" or row["identifier"] != identifier,
+                    "'보내지 않았어요'로 정한 이전 요청이 휴대폰에서 이미 발송된 것으로 확인됐습니다. "
+                    "고객에게 확인한 뒤, 그래도 다시 보내려면 한 번 더 눌러주세요.")
         limit = 1000 if channel == "sms" else 12000
         require(isinstance(body, str) and 1 <= len(body.strip()) <= limit, "발송 내용을 확인해주세요.")
         if channel == "sms":
@@ -73,7 +77,7 @@ class LanQuoteDelivery:
                 self.api.call("cancel_quote_delivery", **version, deliveryId=pending["id"], notSent=True)
             state.pop("pendingDelivery", None)
             self._save_delivery_state(identifier, channel, state, payment)
-            raise UserError("휴대폰에 먼저 보낸 요청이 남아 있습니다. 휴대폰에서 발송 또는 취소를 누른 뒤 다시 보내주세요.")
+            raise UserError("휴대폰에 먼저 보낸 요청이 남아 있습니다. 휴대폰에서 그 요청부터 마무리해주세요. 같은 내용이면 다시 보내지 마세요.")
         require(reply.get("id") == pending["id"] and reply.get("state") in ("waiting", "opened", "sent", "cancelled"),
                 "휴대폰 접수 상태를 확인하지 못했습니다. 결과 확인을 눌러주세요.")
         return {"delivery": state}
@@ -147,7 +151,51 @@ class LanQuoteDelivery:
             self.vault.archive_and_update("휴대폰 연결 불가 · 사용자가 발송 여부 확인",
                                           {"scope": "payment_delivery" if payment else "quote_delivery", "identifier": identifier,
                                            "outcome": outcome, "pendingDelivery": pending})
+            if outcome == "cancelled":
+                # 다시 연결되면 휴대폰에 남은 같은 요청을 거둬 뒤늦은 중복 발송을 막는다.
+                rows = [row for row in self.vault.preference("lan_revoked", []) or [] if row["id"] != pending["id"]]
+                rows.append({"id": pending["id"], "contentHash": pending["contentHash"], "device": pending["device"],
+                             "identifier": identifier, "channel": channel, "payment": payment})
+                self.vault.save_preference("lan_revoked", rows[-50:])
         return self._finish_lan(identifier, channel, state, outcome, payment, manual=manual)
+
+    def has_lan_revocations(self):
+        config = phone_config(self.vault)
+        return bool(config) and any(row["device"] == device_id(config) for row in self.vault.preference("lan_revoked", []) or [])
+
+    @serialized
+    def revoke_lan_requests(self, *, connected=None):
+        """PC에서 '보내지 않았어요'로 정한 요청을 휴대폰에서도 거둔다: [(기록, opened/sent)]만 알린다."""
+        rows = self.vault.preference("lan_revoked", []) or []
+        config = connected or phone_config(self.vault)
+        if not rows or not config:
+            return []
+        device, kept, notices = device_id(config), [], []
+        for row in rows:
+            if row["device"] != device:
+                kept.append(row)
+                continue
+            answer = None
+            for action in ("cancel", "status"):  # 이전 Android는 cancel을 모르므로 상태만 확인한다.
+                try:
+                    reply = call(config, action, id=row["id"], fingerprint=row["contentHash"])
+                except UserError:
+                    continue
+                if reply.get("id") == row["id"]:
+                    answer = reply.get("state")
+                    break
+            if answer == "cancelled":
+                continue
+            if answer == "sent":
+                notices.append((row, answer))
+                continue
+            if answer == "opened" and not row.get("warned"):
+                row = {**row, "warned": True}
+                notices.append((row, answer))
+            kept.append(row)
+        if kept != rows:
+            self.vault.save_preference("lan_revoked", kept)
+        return notices
 
     def _settle_lan_reservation(self, pending, outcome):
         reservation = pending.get("reservation")

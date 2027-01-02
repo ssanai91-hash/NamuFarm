@@ -1098,6 +1098,18 @@ class QuoteDeliveryTools:
 
 
 
+    def phone_delivery_result(self, identifier, channel, payment, sent):
+        """발송창을 닫은 뒤 휴대폰에서 끝난 결과를 열려 있는 이 창에 바로 보여 준다."""
+        if not self.manager or identifier != self.draft.get("id"):
+            return False
+        if not payment:
+            self.delivery_state = self.manager.quote_delivery_state(identifier)
+            self.update_delivery_badges()
+        elif hasattr(self, "payment_status"):
+            self.payment_status.setText("입금확인 문자 발송 확인 · 입금확인을 누르면 이어서 판매 등록할 수 있습니다." if sent else
+                                        "입금확인 문자를 휴대폰에서 취소했습니다.")
+        return True
+
     def open_sms(self):
         if not self.persist_shipping():
             return
@@ -2646,6 +2658,11 @@ class QuoteSmsDialog(DeliveryRecoveryTools, QDialog):
         self._sender_ready = bool(self.manager)
         self.recipient_changed()
         self.status.setText("휴대폰 Wi-Fi 우선 · 연결 실패 시 SOLAPI 선택 가능" if self.manager else "PC 연결 필요")
+        if (self.payment_notice and self.manager and self.delivery_state.get("smsState") == "success" and
+                self.delivery_state.get("smsQuoteFingerprint") == quote_delivery_fingerprint(self.draft)):
+            # 창을 닫은 사이 발송이 확인된 경우. 같은 문자를 또 보내지 않고 이어서 입금확인할 수 있다.
+            self.payment_confirm_button.setEnabled(True)
+            self.status.setText("문자 전송 성공 · 이미 보낸 문자입니다. 입금확인을 누르면 판매관리에 등록됩니다.")
 
     @Slot(object, str, bool)
     def profile_loaded(self, value, error, conflict):
@@ -2824,8 +2841,6 @@ class QuoteSmsDialog(DeliveryRecoveryTools, QDialog):
             kept = state.get("deliveryResolution") == "not_found" and state.get("smsState") == "success"
             self.status.setText("이번 발송 취소 · 앞서 보낸 문자 기록 유지 · 다시 보내기 가능" if kept else
                                 "발송 기록 없음 · 다시 보내기 가능" if state.get("deliveryResolution") == "not_found" else "발송 미완료 · 다시 보내기 가능")
-            if kept and self.payment_notice and state.get("smsQuoteFingerprint") == quote_delivery_fingerprint(self.draft):
-                self.payment_confirm_button.setEnabled(True)
         else:
             self.sms_status_checked(state, "", False)
 
@@ -6394,6 +6409,9 @@ class SellerWindow(MainWindow):
             return
         value = self.manager.view()
         self.auto_synced(value)
+        done = [row for row, shown in done if not shown]  # 열려 있던 창에서 이미 보여 준 결과는 다시 알리지 않는다.
+        if not done:
+            return
         names = {quote["id"]: quote.get("customerName") or "고객" for quote in self.manager._local_quotes()}
         identifier, channel, payment, sent = done[0]
         kind = "입금확인 문자" if payment else "견적 문자" if channel == "sms" else "견적 메일"
@@ -6405,6 +6423,17 @@ class SellerWindow(MainWindow):
         self.message.setText(text)
         from .notice import toast
         toast(self, "휴대폰 발송 결과", text)
+
+    def phone_revoke_notice(self, notices):
+        """'보내지 않았어요'로 정한 요청이 휴대폰에서 실제로 진행된 경우에만 알린다."""
+        names = {quote["id"]: quote.get("customerName") or "고객" for quote in self.manager._local_quotes()} if self.manager else {}
+        lines = []
+        for row, answer in notices:
+            title = f"{names.get(row['identifier'], '고객')}님 " + ("입금확인 문자" if row["payment"] else "견적 문자" if row["channel"] == "sms" else "견적 메일")
+            lines.append(title + (" · 휴대폰에서는 발송한 것으로 기록되어 있습니다." if answer == "sent" else
+                                  " · 휴대폰에서 작성 화면을 이미 열었습니다. 보내지 말고 취소해주세요."))
+        QMessageBox.warning(self, "이전 발송 요청 확인", "PC에서 '보내지 않았어요'로 정한 요청입니다.\n" + "\n".join(lines) +
+                            "\n같은 내용을 다시 보내기 전에 휴대폰의 보낸 내역을 확인해주세요.")
 
     def open_pending_center(self):
         if not self.manager or self.task or getattr(self, "demo_mode", False):

@@ -1,4 +1,4 @@
 """NamuFarm desktop. Production credentials and customer data are never bundled."""
 
-__version__ = "2.0.39"
+__version__ = "2.0.40"
 
