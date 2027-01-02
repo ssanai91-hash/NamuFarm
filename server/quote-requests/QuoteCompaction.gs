@@ -127,8 +127,9 @@ function quoteRequestStates_(body){
     body.requestIds.every(id=>UUID_PATTERN.test(id)) && new Set(body.requestIds).size===body.requestIds.length,'INVALID');
   return lock_(()=>{
     const live=new Map(twoTabRecords_().map(r=>[r.row[0],r]));
+    const closed=new Map(quoteClosedEntries_().map(entry=>[entry.row[0],entry]));
     return {quoteSyncVersion:2,schemaEpoch:1,states:body.requestIds.map(id=>{
-      const entry=quoteClosedFind_(id),archived=entry?quoteClosedRecord_(entry):null,old=live.get(id);
+      const entry=closed.get(id),archived=entry?quoteClosedRecord_(entry):null,old=live.get(id);
       if(old && entry)quoteClosedMatch_(old,entry);
       const record=!old || (archived && Number(archived.row[1])>Number(old.row[1]))?archived:old;
       if(!record)return {requestId:id,state:'unknown',sequence:0};

@@ -6618,7 +6618,7 @@ class SellerWindow(MainWindow):
     def manual_sync(self):
         # F5 has one meaning on every page: quotes only, never sales/inquiry reads.
         if self.manager:
-            self.start_server_read("견적 가져오기", self.manager.connect)
+            self.start_server_read("견적 가져오기", lambda: self.manager.connect(prefer_quote_delta=True))
 
     def connect_server(self):
         # The settings action shares the quote-only path and its scoped logs.

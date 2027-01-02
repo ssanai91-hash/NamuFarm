@@ -227,7 +227,9 @@ class QuoteVersions:
                 if same:
                     link = self._server_link(row, local)
                     status = row["status"]
-                    if local.get("serverQuote") != link or local.get("serverConflict") or local["quoteStatus"] != status:
+                    # Reading an identical quote does not change its link or Excel export.
+                    link_changed = {**previous, "linkedAt": link["linkedAt"]} != link
+                    if link_changed or local.get("serverConflict") or local["quoteStatus"] != status:
                         local.update(serverQuote=link, quoteStatus=status)
                         local.pop("serverConflict", None)
                         changed = True

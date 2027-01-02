@@ -186,10 +186,11 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
                 "로컬 DB의 확정 견적을 선택해주세요.")
         return quote
 
-    def connect(self, include_sales=False, *, sales_only=False, include_management=False):
+    def connect(self, include_sales=False, *, sales_only=False, include_management=False, prefer_quote_delta=False):
         """Enroll this PC with the configured server without asking for a key or file."""
         pull = ((lambda: self.server_sync(include_management=True)) if include_management else
-                (lambda: self.sync(sales_only=True)) if sales_only else self.sync if include_sales else self.sync_requests)
+                (lambda: self.sync(sales_only=True)) if sales_only else self.sync if include_sales else
+                (lambda: self.sync_requests(prefer_delta=prefer_quote_delta)))
         if self.credentials.get("paired") is True:
             try:
                 return pull()
@@ -1228,14 +1229,16 @@ class Manager(ServerFirst, QuoteReceive, QuoteVersions, SoldNumbers, SalesWorksp
             self.vault.acknowledge(operation["id"])
 
     @serialized
-    def sync_requests(self, *, delta=False, settle_pending=True):
+    def sync_requests(self, *, delta=False, settle_pending=True, prefer_delta=False):
         require(self.credentials.get("paired") is True, "PC를 먼저 연결해주세요.")
         self.verify_server()
         recovery_error = ""
         if self.quote_sync_v2:
             self._apply_quote_deleted_v2()
             # A v1 marker has no bounded-delta contract; rebase once into v2.
-            if self.vault.snapshot_marker().get("quoteSyncVersion") != 2:
+            if prefer_delta:
+                delta = self._delta_ready()
+            elif self.vault.snapshot_marker().get("quoteSyncVersion") != 2:
                 delta = False
             self._quote_rebased_v2 = False
         # Pull first. Neither an old write nor a failed deletion may block new requests.
