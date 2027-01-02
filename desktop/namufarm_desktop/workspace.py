@@ -4545,7 +4545,7 @@ class SellerWindow(MainWindow):
         margins, count = layout.contentsMargins(), len(items)
         room = self.sidebar_scroll.viewport().height() - margins.top() - margins.bottom() - others
         spacing = 6 if self._responsive_state[0] else 8
-        for height in range(self._nav_height, 37, -2):
+        for height in range(self._nav_height, 33, -2):
             gap = max(2, spacing - (self._nav_height - height) // 2)
             if height * len(rows) + gap * count <= room:
                 break

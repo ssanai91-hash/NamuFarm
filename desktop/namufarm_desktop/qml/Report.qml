@@ -23,6 +23,12 @@ Rectangle {
     property bool allPeriod: true
     property bool large: false
 
+    property string picked: ""      // 판매 내역을 보는 기간. 비어 있으면 그래프
+    property string pickedTitle: ""
+    property var sales: []          // [{id,name,initial,note,total,lines:[{name,spec,count,amount}]}]
+    property string salesCount: ""
+    property string salesTotal: ""
+
     property string hoverId: ""
     readonly property real k: large ? 1.12 : 1.0
     readonly property string fontFamily: "Malgun Gothic"
@@ -40,6 +46,13 @@ Rectangle {
         if (slots.count > rows.length) slots.remove(rows.length, slots.count - rows.length);
         while (slots.count < rows.length) slots.append({slot: 0});
     }
+
+    ListModel { id: saleSlots }
+    onSalesChanged: {
+        if (saleSlots.count > sales.length) saleSlots.remove(sales.length, saleSlots.count - sales.length);
+        while (saleSlots.count < sales.length) saleSlots.append({slot: 0});
+    }
+    onPickedChanged: saleList.positionViewAtBeginning()
 
     // ==================== 합계 카드 ====================
     Row {
@@ -59,10 +72,11 @@ Rectangle {
         anchors.bottom: parent.bottom; anchors.bottomMargin: 6
         width: parent.width - root.sideWidth - 26
         radius: 18; color: "#1A1D21"; border.color: "#2C333B"
-        T { id: chartTitle; x: 20; y: 20; text: "기간별 매출"; size: 18; font.bold: true; color: root.ink }
-        T { anchors.left: chartTitle.right; anchors.leftMargin: 12; anchors.right: unitRow.left; anchors.rightMargin: 12; anchors.verticalCenter: chartTitle.verticalCenter; text: root.chartNote; size: 14; color: root.soft }
+        T { id: chartTitle; x: 20; y: 20; text: root.picked ? root.pickedTitle + "  판매 내역" : "기간별 매출"; size: 18; font.bold: true; color: root.ink }
+        T { anchors.left: chartTitle.right; anchors.leftMargin: 12; anchors.right: unitRow.left; anchors.rightMargin: 12; anchors.verticalCenter: chartTitle.verticalCenter; text: root.picked ? "" : root.chartNote; size: 14; color: root.soft }
         Row {
             id: unitRow
+            visible: !root.picked
             anchors.right: parent.right; anchors.rightMargin: 18; y: 14; spacing: 8
             Btn { visible: !root.allPeriod; width: textWidth + 28; height: 38 * root.k; size: 15; text: "전체 기간 보기"; onClicked: namufarm.allPeriod() }
             Repeater {
@@ -77,7 +91,7 @@ Rectangle {
         }
         Item {
             id: plot
-            visible: root.bars.length > 0
+            visible: root.bars.length > 0 && !root.picked
             anchors.left: parent.left; anchors.leftMargin: 20 + 62 * root.k
             anchors.right: parent.right; anchors.rightMargin: 24
             anchors.top: chartTitle.bottom; anchors.topMargin: 52 * root.k
@@ -131,6 +145,8 @@ Rectangle {
                 onPositionChanged: (mouse) => spot(mouse.x)
                 onEntered: spot(mouseX)
                 onExited: root.hoverId = ""
+                cursorShape: tip.at >= 0 && tip.c.ratio > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: if (tip.at >= 0 && tip.c.ratio > 0) namufarm.pick(tip.c.id)
             }
             Rectangle {
                 id: tip
@@ -150,6 +166,66 @@ Rectangle {
                 }
             }
         }
+        // ---- 고른 기간의 판매 내역 ----
+        Btn { visible: root.picked !== ""; anchors.right: parent.right; anchors.rightMargin: 18; y: 14; width: textWidth + 34; height: 38 * root.k; size: 15; text: "←  그래프 보기"; onClicked: namufarm.pick("") }
+        ListView {
+            id: saleList
+            objectName: "saleList"
+            visible: root.picked !== ""
+            x: 16; width: parent.width - 36
+            anchors.top: chartTitle.bottom; anchors.topMargin: 22
+            anchors.bottom: totalBar.top; anchors.bottomMargin: 12
+            model: saleSlots; spacing: 10; clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            delegate: Rectangle {
+                id: sale
+                required property int index
+                readonly property var s: root.sales[index] || ({id: "", name: "", initial: "", note: "", total: "", lines: []})
+                width: saleList.width; height: saleBody.height + 26; radius: 14
+                color: "#22272C"; border.color: "#36404A"
+                Column {
+                    id: saleBody
+                    x: 16; y: 13; width: parent.width - 32; spacing: 8
+                    Item {
+                        width: parent.width; height: Math.max(saleFace.height, saleWho.height)
+                        Avatar { id: saleFace; side: 42 * root.k; letter: sale.s.initial; tone: "#E6E08A" }
+                        Column {
+                            id: saleWho
+                            anchors.left: saleFace.right; anchors.leftMargin: 12; anchors.right: saleTotal.left; anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                            T { width: parent.width; text: sale.s.name; size: 19; font.bold: true; color: root.ink }
+                            T { width: parent.width; text: sale.s.note; size: 14; color: root.soft }
+                        }
+                        T { id: saleTotal; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: sale.s.total; size: 21; font.bold: true; color: "#FFFFFF" }
+                    }
+                    Rectangle { width: parent.width; height: 1; color: "#333B43" }
+                    Repeater {
+                        model: sale.s.lines.length
+                        Item {
+                            id: line
+                            required property int index
+                            readonly property var v: sale.s.lines[index] || ({name: "", spec: "", count: "", amount: ""})
+                            readonly property real amountCol: Math.max(amountText.implicitWidth, 128 * root.k)
+                            width: saleBody.width; height: 27 * root.k
+                            T { id: lineName; width: Math.min(implicitWidth, line.width - line.amountCol - lineCount.width - 24); anchors.verticalCenter: parent.verticalCenter; text: line.v.name; size: 17; font.bold: true; color: line.v.count ? "#CFE3D8" : root.soft }
+                            T { anchors.left: lineName.right; anchors.leftMargin: 9; anchors.right: lineCount.left; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: line.v.spec; size: 14; color: root.soft }
+                            T { id: lineCount; anchors.right: parent.right; anchors.rightMargin: line.amountCol; anchors.verticalCenter: parent.verticalCenter; text: line.v.count; size: 15; color: root.soft }
+                            T { id: amountText; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: line.v.amount; size: 17; font.bold: true; color: root.ink }
+                        }
+                    }
+                }
+            }
+        }
+        Grip { flick: saleList; visible: saleList.visible && saleList.contentHeight > saleList.height + 1; anchors.right: parent.right; anchors.rightMargin: 5; anchors.top: saleList.top; anchors.bottom: saleList.bottom }
+        Rectangle {
+            id: totalBar
+            visible: root.picked !== ""
+            x: 16; width: parent.width - 36; height: 62 * root.k
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 16
+            radius: 14; color: "#2B2840"; border.color: root.tint(root.accent, 0.75)
+            T { x: 18; anchors.verticalCenter: parent.verticalCenter; width: parent.width - totalText.width - 54; text: "총  " + root.salesCount; size: 17; font.bold: true; color: "#D9D2F7" }
+            T { id: totalText; anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter; text: root.salesTotal; size: 26; font.bold: true; color: "#FFFFFF" }
+        }
         T { visible: root.bars.length === 0; anchors.centerIn: parent; width: parent.width - 60; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: root.emptyTitle; size: 20; font.bold: true; color: root.ink }
     }
 
@@ -161,7 +237,7 @@ Rectangle {
         width: root.sideWidth
         radius: 18; color: "#1A1D21"; border.color: "#2C333B"
         T { id: sideTitle; x: 20; y: 20; text: "기간별 내역"; size: 18; font.bold: true; color: root.ink }
-        T { anchors.right: parent.right; anchors.rightMargin: 20; anchors.verticalCenter: sideTitle.verticalCenter; text: "최근순"; size: 14; color: root.soft }
+        T { anchors.right: parent.right; anchors.rightMargin: 20; anchors.verticalCenter: sideTitle.verticalCenter; text: "누르면 판매 내역"; size: 14; color: root.soft }
         ListView {
             id: list
             objectName: "reportList"
@@ -175,15 +251,18 @@ Rectangle {
                 required property int index
                 readonly property var r: root.rows[index] || root.blankRow
                 width: list.width; height: 62 * root.k; radius: 12
-                color: r.id !== "" && r.id === root.hoverId ? "#2F3740" : "#22272C"; border.color: "#2F363E"
+                readonly property bool on: r.id !== "" && r.id === root.picked
+                color: on ? "#37325A" : r.id !== "" && r.id === root.hoverId ? "#2F3740" : "#22272C"
+                border.color: on ? "#C8B9FC" : rowArea.containsMouse ? "#6C7883" : "#2F363E"
                 Column {
                     x: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                    width: parent.width - amount.width - 40
+                    width: parent.width - amount.width - 62
                     T { width: parent.width; text: row.r.title; size: 16; font.bold: true; color: root.ink }
                     T { width: parent.width; text: row.r.count; size: 14; color: root.soft }
                 }
-                T { id: amount; width: Math.min(implicitWidth, row.width * 0.55); anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: row.r.amount; size: 18; font.bold: true; color: "#FFFFFF" }
-                MouseArea { anchors.fill: parent; hoverEnabled: true; onEntered: root.hoverId = row.r.id; onExited: root.hoverId = "" }
+                T { id: amount; width: Math.min(implicitWidth, row.width * 0.55); anchors.right: parent.right; anchors.rightMargin: 34; anchors.verticalCenter: parent.verticalCenter; text: row.r.amount; size: 18; font.bold: true; color: "#FFFFFF" }
+                T { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: "›"; size: 22; color: row.on ? "#FFFFFF" : root.soft }
+                MouseArea { id: rowArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: root.hoverId = row.r.id; onExited: root.hoverId = ""; onClicked: namufarm.pick(row.r.id) }
             }
         }
         Grip { flick: list; visible: list.contentHeight > list.height + 1; anchors.right: parent.right; anchors.rightMargin: 4; anchors.top: list.top; anchors.bottom: list.bottom }

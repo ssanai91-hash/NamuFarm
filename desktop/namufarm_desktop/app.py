@@ -876,7 +876,7 @@ class MainWindow(QMainWindow):
         query = self.report_search.text().strip().casefold()
         phone_query = query.replace("-", "").replace(" ", "")
         unit = self.unit.currentData()
-        buckets = {}
+        buckets, period_sales = {}, {}
         count = total = 0
         waiting = [0, 0]
         from .sales_analytics import checked_sales
@@ -908,6 +908,7 @@ class MainWindow(QMainWindow):
                 continue
             period = day - timedelta(days=day.weekday()) if unit == "week" else day.replace(day=1) if unit == "month" else day
             bucket = buckets.setdefault(period, [0, 0])
+            period_sales.setdefault(period, []).append(row)
             bucket[0] += 1
             bucket[1] += amount
             count += 1
@@ -928,6 +929,7 @@ class MainWindow(QMainWindow):
                                    "query": self.report_search.text().strip(), "rows": export_rows,
                                    "count": count, "amount": total}
         self.report_buckets, self.report_waiting = buckets, waiting
+        self.report_period_sales = period_sales  # 기간별 내역을 누르면 보여 줄 주문
         self.report_export_button.setEnabled(self.task is None and not self.report_blocked)
         self.report_summary.setText(
             f"{self.report_period.description()} · 판매완료(배송완료)일 기준 · 배송 전·취소 주문 제외\n"
