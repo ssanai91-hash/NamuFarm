@@ -3405,6 +3405,8 @@ class QuoteDeliveryDialog(QuoteDialog):
                 QMessageBox.warning(editor, "묘목정보 확인", str(error))
 
         editor.confirm_button.clicked.connect(save_items)
+        if getattr(self, "modern_attach", None):
+            self.modern_attach(editor)
         if editor.exec() != QDialog.DialogCode.Accepted:
             return
         updated = copy.deepcopy(editor.draft)
@@ -5511,7 +5513,8 @@ class SellerWindow(MainWindow):
             return
         try:
             from .modern_workbench import attach_workbench
-            attach_workbench(dialog, self.modern_graphics_failed)
+            if attach_workbench(dialog, self.modern_graphics_failed) is not None:
+                dialog.modern_attach = self.attach_modern_workbench  # 확정견적에서 여는 수정 창에도 적용
         except Exception as error:
             self.message.setText("새 작업대를 불러오지 못해 기존 작업대를 사용합니다 · " + str(error)[:160])
 
@@ -6624,6 +6627,7 @@ class SellerWindow(MainWindow):
                       row["private"]["order"].get("sourceRequestId") == draft["sourceRequestId"])), None)
         dialog = QuoteDeliveryDialog(draft, status, manager=self.manager, delivery_state=delivery_state,
                                      parent=self, payment_order=sale["private"]["order"] if sale else None)
+        self.attach_modern_workbench(dialog)
         was_active = self.timer.isActive()
         self.timer.stop()
         try:

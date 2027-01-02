@@ -3,18 +3,19 @@
 - 값의 기준은 항상 QuoteDialog의 기존 입력칸이다. QML 입력은 즉시 그 칸에 들어가고,
   계산·검증·임시저장·PDF·문자·메일·견적완료는 기존 버튼/함수를 그대로 거친다.
 - 그래서 작성 중 언제든 입력을 잃지 않고 기존 화면으로 되돌릴 수 있다(detach).
-- 접수 요청·직접 작성 견적의 작성 화면에만 쓴다. 확정견적 확인·품목 수정 창은 기존 화면이다.
+- 작성(edit), 확정견적의 묘목정보 수정(items), 확정견적 확인(confirmed)에 함께 쓴다.
+  confirmed에서는 품목·택배비 입력을 받지 않고, 입금확인은 기존 확인 문자 절차를 그대로 거친다.
 """
 from PySide6.QtCore import QObject, Qt, QTimer, Slot
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QApplication, QFrame
+from PySide6.QtWidgets import QApplication, QFrame, QLabel
 
 from .modern_ui import QQuickWidget, _load
 from .presentation import phone_text
 
 FIELD_SPECS = (("customerName", "고객명", "고객명"), ("customerPhone", "연락처", "010-1234-5678"),
                ("customerEmail", "이메일", "메일 받을 주소"), ("requestRegion", "지역", "지역"))
-COL_SPECIES, COL_QUANTITY, COL_AMOUNT, COL_NUMBER, COL_SPEC = 0, 1, 2, 4, 5
+COL_SPECIES, COL_QUANTITY, COL_AMOUNT, COL_PRICE, COL_NUMBER, COL_SPEC = 0, 1, 2, 3, 4, 5
 
 
 class WorkbenchBridge(QObject):
@@ -30,13 +31,13 @@ class WorkbenchBridge(QObject):
     @Slot(str, str)
     def setField(self, key, value):
         field = self.dialog.fields.get(key)
-        if field is not None and field.text() != value:
+        if field is not None and not field.isReadOnly() and field.text() != value:
             field.setText(value)
 
     @Slot(int, str, str)
     def setItem(self, row, name, value):
         items = self.dialog.items
-        if not 0 <= row < items.rowCount():
+        if self.overlay.mode == "confirmed" or not 0 <= row < items.rowCount():
             return
         if name == "species":
             editor = items.cellWidget(row, COL_SPECIES).input
@@ -53,27 +54,31 @@ class WorkbenchBridge(QObject):
 
     @Slot(str)
     def setNote(self, value):
-        if self.dialog.note.toPlainText() != value:
+        if not self.dialog.note.isReadOnly() and self.dialog.note.toPlainText() != value:
             self.dialog.note.setPlainText(value)
 
     @Slot(str)
     def setFee(self, value):
-        if self.dialog.shipping_fee.text() != value:
+        if self.overlay.mode != "confirmed" and self.dialog.shipping_fee.text() != value:
             self.dialog.shipping_fee.setText(value)
 
     @Slot(bool)
     def setPrepaid(self, prepaid):
+        if self.overlay.mode == "confirmed":
+            return
         (self.dialog.shipping_prepaid if prepaid else self.dialog.shipping_cod).setChecked(True)
 
     @Slot(int, int)
     def stepPrice(self, row, direction):
-        if 0 <= row < self.dialog.items.rowCount():
+        if self.overlay.mode != "confirmed" and 0 <= row < self.dialog.items.rowCount():
             editor = self.dialog.unit_price_editor(row)
             (editor.plus if direction > 0 else editor.minus).click()
 
     # ---- 줄 단위 동작: 누른 순간의 칸을 기억해 줄 번호가 바뀌어도 다른 줄을 건드리지 않는다 ----
     @Slot(int)
     def removeItem(self, row):
+        if self.overlay.mode == "confirmed":
+            return
         cell = self.dialog.items.item(row, COL_NUMBER)
 
         def remove():
@@ -85,6 +90,8 @@ class WorkbenchBridge(QObject):
 
     @Slot(int)
     def pick(self, row):
+        if self.overlay.mode == "confirmed":
+            return
         cell = self.dialog.items.item(row, COL_SPECIES)
         self._later(lambda: self.dialog.choose_quote_species(cell)
                     if cell is not None and self.dialog.items.row(cell) >= 0 else None)
@@ -97,12 +104,13 @@ class WorkbenchBridge(QObject):
             return
         buttons = {"add": dialog.add_item_button, "save": dialog.save_working_button, "close": dialog.close_button,
                    "generate": dialog.generate_quote_button, "preview": dialog.preview_quote_button,
-                   "sms": dialog.sms_button, "mail": dialog.email_button, "finish": dialog.confirm_button}
+                   "sms": dialog.sms_button, "mail": dialog.email_button, "finish": dialog.confirm_button,
+                   "saveNote": getattr(dialog, "save_note_button", None)}
         if name == "classic":
             self._later(self.overlay.detach)
-        elif name == "add":
+        elif name == "add" and self.overlay.mode != "confirmed":
             self._later(self.overlay.add_item)
-        elif name in buttons:
+        elif buttons.get(name) is not None:
             self._later(buttons[name].click)  # 기존 활성 조건을 그대로 따른다.
 
 
@@ -110,6 +118,8 @@ class WorkbenchOverlay(QQuickWidget if QQuickWidget is not None else QObject):
     def __init__(self, dialog, on_graphics_error=None):
         super().__init__(dialog)
         self.dialog, self._shown, self.active = dialog, {}, False
+        self.mode = ("confirmed" if getattr(dialog, "confirmed_result", False) else
+                     "items" if dialog.items_only else "edit")
         self.setClearColor(QColor("#15171A"))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.bridge = WorkbenchBridge(self)
@@ -158,6 +168,7 @@ class WorkbenchOverlay(QQuickWidget if QQuickWidget is not None else QObject):
         if not self.active:
             return
         self.active = False
+        self.dialog.modern_attach = None  # 이어서 여는 수정 창도 기존 화면으로 연다.
         self._timer.stop()
         self.hide()
         for widget in self.classic:
@@ -192,15 +203,26 @@ class WorkbenchOverlay(QQuickWidget if QQuickWidget is not None else QObject):
     def snapshot(self):
         dialog, draft = self.dialog, self.dialog.draft
         items = dialog.items
-        rows = [{"species": items.item(row, COL_SPECIES).text(), "spec": items.item(row, COL_SPEC).text(),
+        locked = self.mode == "confirmed"
+        text = lambda row, column: items.item(row, column).text()
+        # 확정견적 표의 마지막 줄은 택배비 기록이라 품목에서 뺀다(택배비 줄에 따로 표시).
+        rows = [{"species": text(row, COL_SPECIES), "spec": text(row, COL_SPEC), "amount": text(row, COL_AMOUNT),
+                 "quantity": text(row, COL_QUANTITY).replace(",", ""), "price": text(row, COL_PRICE).replace(",", "")}
+                for row in range(items.rowCount() - 1)] if locked else [{"species": items.item(row, COL_SPECIES).text(), "spec": items.item(row, COL_SPEC).text(),
                  "quantity": items.item(row, COL_QUANTITY).text(), "price": dialog.unit_price_editor(row).text(),
                  "amount": items.item(row, COL_AMOUNT).text()} for row in range(items.rowCount())]
         fields = [{"key": key, "title": title, "hint": hint, "value": dialog.fields[key].text(),
                    "max": dialog.fields[key].maxLength()} for key, title, hint in FIELD_SPECS if key in dialog.fields]
-        name = (dialog.fields["customerName"].text() if fields else draft.get("customerName") or "").strip()
+        manual = bool(fields)
+        name = (dialog.fields["customerName"].text() if manual else draft.get("customerName") or "").strip()
         info = [["수신방법", "문자 / 메일", False]] if fields else [
             ["수신인" if title == "견적서 수신인" else title.replace(" ", ""), value.text(), False] for title, value in dialog.customer_values.items()
             if title not in ("연락처", "견적번호")]
+        if manual and self.mode != "edit":  # 확정된 고객 정보는 글자로만 보여 준다.
+            info = [[field["title"], field["value"] or "미입력", False] for field in fields
+                    if field["key"] != "customerPhone"] + info
+            fields = []
+        status = getattr(dialog, "payment_status", None) if locked else dialog.working_save_status
         reference = str(draft.get("requestReceiptNumber") or "")
         invalid = bool(dialog.total.property("invalid"))
         formal = bool(draft.get("formalQuoteRequested"))
@@ -208,12 +230,15 @@ class WorkbenchOverlay(QQuickWidget if QQuickWidget is not None else QObject):
         def channel(button, badge):
             return {"status": badge.text(), "state": str(badge.property("state") or "idle"), "enabled": button.isEnabledTo(dialog)}
         return {
-            "head": {"title": "견적 작업대", "name": name or ("새 견적" if fields else "고객명 없음"), "initial": name[:1] or "고",
-                     "reference": "직접 작성" if fields else reference or "접수번호 없음",
-                     "saveText": dialog.working_save_status.text(), "phone": phone_text(draft.get("customerPhone"))},
+            "mode": self.mode, "badge": "입금확인 완료" if getattr(dialog, "payment_registered", False) else "",
+            "addText": "묘목정보 수정" if locked else "+  묘목 추가", "noteLocked": dialog.note.isReadOnly(),
+            "canSaveNote": locked and dialog.save_note_button.isEnabledTo(dialog),
+            "head": {"title": dialog.findChild(QLabel, "workbenchTitle").text(), "name": name or ("새 견적" if manual else "고객명 없음"), "initial": name[:1] or "고",
+                     "reference": dialog.quote_number() if self.mode != "edit" else "직접 작성" if manual else reference or "접수번호 없음",
+                     "saveText": status.text() if status is not None else "", "phone": phone_text(draft.get("customerPhone"))},
             "info": info, "fields": fields, "rows": rows,
             "itemCount": dialog.workbench_items_count.text(), "canAdd": dialog.add_item_button.isEnabledTo(dialog),
-            "doc": {"formal": "직접 작성" if fields else "고객 요청" if formal else "요청 없음", "requested": formal and not fields,
+            "doc": {"formal": "직접 작성" if manual else "고객 요청" if formal else "요청 없음", "requested": formal and not manual,
                     "file": dialog.quote_file_label.text(), "ready": bool(dialog.generated_quote_path),
                     "generate": "다시 만들기" if dialog.generated_quote_path else "견적서 만들기",
                     "preview": dialog.preview_quote_button.isEnabledTo(dialog)},
@@ -225,14 +250,13 @@ class WorkbenchOverlay(QQuickWidget if QQuickWidget is not None else QObject):
             "sms": channel(dialog.sms_button, dialog.sms_status_badge),
             "mail": channel(dialog.email_button, dialog.email_status_badge),
             "done": {"text": dialog.confirm_button.text(), "enabled": dialog.confirm_button.isEnabledTo(dialog),
-                     "hint": "" if dialog.completion_hint.isHidden() else "전송 확인 후 완료"},
+                     "hint": "" if dialog.completion_hint.isHidden() else "실제 입금 확인 후" if locked else "전송 확인 후 완료"},
             "canSave": dialog.save_working_button.isEnabledTo(dialog),
         }
 
 
 def attach_workbench(dialog, on_graphics_error=None):
     """새 작업대를 덮는다. 대상이 아니거나 실패하면 None(기존 화면 그대로)."""
-    if QQuickWidget is None or not (dialog.simple_request or dialog.manual_quote) or dialog.items_only \
-            or getattr(dialog, "confirmed_result", False):
+    if QQuickWidget is None or not dialog.workbench:
         return None
     return WorkbenchOverlay(dialog, on_graphics_error)

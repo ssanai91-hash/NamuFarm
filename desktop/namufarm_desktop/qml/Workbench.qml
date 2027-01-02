@@ -9,6 +9,13 @@ Rectangle {
     color: "#15171A"
 
     // ---- Python에서 채우는 값 ----
+    // edit: 작성, items: 확정견적의 묘목정보 수정, confirmed: 확정견적 확인(품목·택배비 읽기 전용)
+    property string mode: "edit"
+    readonly property bool locked: mode === "confirmed"
+    property string addText: "+  묘목 추가"
+    property bool noteLocked: false
+    property bool canSaveNote: false
+    property string badge: ""
     property var head: ({title: "", name: "", initial: "", reference: "", saveText: "", phone: ""})
     property var info: []          // 읽기 전용 고객 정보 [[제목, 값, 강조]]
     property var fields: []        // 직접 작성일 때 입력칸 [{key,title,hint,value,max}]
@@ -87,8 +94,14 @@ Rectangle {
             width: Math.min(implicitWidth, root.width * 0.3)
             text: root.head.name; size: 24; font.bold: true; color: root.ink
         }
+        Tag {
+            id: headBadge
+            visible: root.badge !== ""
+            anchors.left: headName.right; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
+            text: root.badge; fore: "#9DDFB4"; back: "#24452F"; size: 15
+        }
         T {
-            anchors.left: headName.right; anchors.leftMargin: 14
+            anchors.left: headBadge.visible ? headBadge.right : headName.right; anchors.leftMargin: 14
             anchors.right: headRight.left; anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             text: root.head.reference; size: 15; color: root.soft
@@ -269,7 +282,7 @@ Rectangle {
                 Tag { visible: root.itemCount !== ""; anchors.left: bandTitle.right; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: root.itemCount; fore: "#FBE3B8"; back: "#5E4522"; size: 15 }
                 Btn {
                     anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                    width: 128 * root.k; height: 42 * root.k; tone: "amber"; text: "+  묘목 추가"; size: 16
+                    width: 138 * root.k; height: 42 * root.k; tone: "amber"; text: root.addText; size: 16
                     enabled: root.canAdd
                     onClicked: root.act("add")
                 }
@@ -280,10 +293,10 @@ Rectangle {
                 readonly property int pad: 14
                 readonly property int no: 42 * root.k
                 readonly property int qty: (root.tight ? 74 : 96) * root.k
-                readonly property int step: root.tight ? 0 : 42 * root.k
+                readonly property int step: root.tight || root.locked ? 0 : 42 * root.k
                 readonly property int price: (root.tight ? 104 : 118) * root.k + 2 * step
                 readonly property int amount: (root.tight ? 108 : 136) * root.k
-                readonly property int del: 46 * root.k
+                readonly property int del: root.locked ? 0 : 46 * root.k
                 readonly property int free: itemCard.width - 2 * pad - no - qty - price - amount - del - 58
                 readonly property int name: Math.round(free * 0.56)
                 readonly property int spec: free - name
@@ -349,9 +362,10 @@ Rectangle {
                                 Box {
                                     id: nameBox
                                     width: col.name; height: 42 * root.k; anchors.verticalCenter: parent.verticalCenter
-                                    value: line.r.species; hint: "묘목명"; max: 200; bold: true; rightPad: 62 * root.k
+                                    value: line.r.species; hint: "묘목명"; max: 200; bold: true; rightPad: (root.locked ? 10 : 62) * root.k; locked: root.locked
                                     onEdited: (v) => namufarm.setItem(line.index, "species", v)
                                     Btn {
+                                        visible: !root.locked
                                         anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
                                         width: 54 * root.k; height: 34 * root.k; text: "찾기"; size: 14
                                         onClicked: { root.settle(); namufarm.pick(line.index) }
@@ -360,27 +374,27 @@ Rectangle {
                                 Box {
                                     id: specBox
                                     width: col.spec; height: 42 * root.k; anchors.verticalCenter: parent.verticalCenter
-                                    value: line.r.spec; hint: "규격"; max: 1000
+                                    value: line.r.spec; hint: root.locked ? "규격 미입력" : "규격"; max: 1000; locked: root.locked
                                     onEdited: (v) => namufarm.setItem(line.index, "spec", v)
                                 }
                                 Box {
                                     id: qtyBox
                                     width: col.qty; height: 42 * root.k; anchors.verticalCenter: parent.verticalCenter
-                                    number: true; value: line.r.quantity; hint: "0"; align: TextInput.AlignHCenter; bold: true
+                                    number: true; locked: root.locked; value: line.r.quantity; hint: "0"; align: TextInput.AlignHCenter; bold: true
                                     onEdited: (v) => namufarm.setItem(line.index, "quantity", v)
                                 }
                                 Row {
                                     width: col.price; height: 42 * root.k; anchors.verticalCenter: parent.verticalCenter
-                                    Btn { visible: !root.tight; width: col.step - 4; height: parent.height; text: "−"; size: 20; onClicked: { root.settle(); namufarm.stepPrice(line.index, -1) } }
-                                    Item { visible: !root.tight; width: 4; height: 1 }
+                                    Btn { visible: col.step > 0; width: col.step - 4; height: parent.height; text: "−"; size: 20; onClicked: { root.settle(); namufarm.stepPrice(line.index, -1) } }
+                                    Item { visible: col.step > 0; width: 4; height: 1 }
                                     Box {
                                         id: priceBox
                                         width: col.price - 2 * col.step; height: parent.height
-                                        number: true; value: line.r.price; hint: "단가"; align: TextInput.AlignRight; bold: true
+                                        number: true; locked: root.locked; value: line.r.price; hint: "단가"; align: TextInput.AlignRight; bold: true
                                         onEdited: (v) => namufarm.setItem(line.index, "price", v)
                                     }
-                                    Item { visible: !root.tight; width: 4; height: 1 }
-                                    Btn { visible: !root.tight; width: col.step - 4; height: parent.height; text: "+"; size: 20; onClicked: { root.settle(); namufarm.stepPrice(line.index, 1) } }
+                                    Item { visible: col.step > 0; width: 4; height: 1 }
+                                    Btn { visible: col.step > 0; width: col.step - 4; height: parent.height; text: "+"; size: 20; onClicked: { root.settle(); namufarm.stepPrice(line.index, 1) } }
                                 }
                                 T {
                                     width: col.amount; height: parent.height
@@ -388,6 +402,7 @@ Rectangle {
                                     text: line.r.amount; size: 18; font.bold: true; color: "#FBE3B8"
                                 }
                                 Item {
+                                    visible: !root.locked
                                     width: col.del; height: parent.height
                                     Rectangle {
                                         anchors.centerIn: parent
@@ -415,7 +430,9 @@ Rectangle {
                     x: 20; height: parent.height
                     spacing: 12
                     T { anchors.verticalCenter: parent.verticalCenter; text: "택배비"; size: 18; font.bold: true; color: root.amber }
+                    T { visible: root.locked; anchors.verticalCenter: parent.verticalCenter; text: root.ship.prepaid ? "선불  " + root.ship.fee.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "원" : "후불(착불)"; size: 18; font.bold: true; color: root.ink }
                     Rectangle {
+                        visible: !root.locked
                         anchors.verticalCenter: parent.verticalCenter
                         width: 236 * root.k; height: 42 * root.k; radius: 12
                         color: "#15171A"; border.color: "#4A4133"
@@ -438,13 +455,13 @@ Rectangle {
                         }
                     }
                     Box {
-                        visible: root.ship.prepaid
+                        visible: root.ship.prepaid && !root.locked
                         anchors.verticalCenter: parent.verticalCenter
                         width: 120 * root.k; height: 42 * root.k
                         number: true; value: root.ship.fee; hint: "택배비"; align: TextInput.AlignRight; bold: true
                         onEdited: (v) => namufarm.setFee(v)
                     }
-                    T { anchors.verticalCenter: parent.verticalCenter; text: root.ship.prepaid ? "원 · 합계에 포함" : "합계에 포함하지 않음"; size: 15; color: root.soft }
+                    T { anchors.verticalCenter: parent.verticalCenter; text: root.ship.prepaid ? (root.locked ? "합계에 포함" : "원 · 합계에 포함") : "합계에 포함하지 않음"; size: 15; color: root.soft }
                 }
             }
         }
@@ -464,7 +481,10 @@ Rectangle {
                 objectName: "noteCard"
                 width: root.hasOriginal ? (parent.width - 14) / 2 : parent.width; height: parent.height
                 title: "판매자 요청사항"; tag: root.tight ? "견적서·문자·메일" : "견적서 · 문자 · 메일에 들어가요"; tone: "#F1CD8D"; back: "#241F18"
-                value: root.note; hint: "고객에게 알릴 안내를 입력하세요"
+                value: root.note; hint: root.noteLocked ? "남긴 안내가 없습니다" : "고객에게 알릴 안내를 입력하세요"
+                locked: root.noteLocked
+                actionText: root.locked && !root.noteLocked ? "요청사항 저장" : ""; actionEnabled: root.canSaveNote
+                onAction: root.act("saveNote")
                 onEdited: (v) => namufarm.setNote(v)
             }
         }
@@ -492,9 +512,9 @@ Rectangle {
             Row {
                 spacing: 8
                 Btn { width: 76 * root.k; height: 46 * root.k; text: "닫기"; size: 16; onClicked: root.act("close") }
-                Btn { width: 104 * root.k; height: 46 * root.k; text: "임시저장"; size: 16; enabled: root.canSave; onClicked: root.act("save") }
+                Btn { width: 104 * root.k; height: 46 * root.k; text: "임시저장"; size: 16; visible: !root.locked; enabled: root.canSave; onClicked: root.act("save") }
             }
-            T { width: parent.width; text: root.head.saveText; size: 14; color: root.soft; visible: text !== "" }
+            T { width: parent.width; text: root.head.saveText; size: 14; color: root.soft; visible: text !== ""; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
         }
         Column {
             anchors.right: sendGroup.left; anchors.rightMargin: root.tight ? 18 : 32
@@ -515,6 +535,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: root.tight ? 10 : 16
             Column {
+                visible: root.mode !== "items"
                 spacing: 6
                 T { text: "① 고객에게 보내기"; size: 14; font.bold: true; color: "#A5C9FA" }
                 Row {
@@ -525,7 +546,7 @@ Rectangle {
             }
             Column {
                 spacing: 6
-                T { text: root.done.hint ? "② " + root.done.hint : "② 마무리"; size: 14; font.bold: true; color: "#9DDFB4" }
+                T { text: root.mode === "items" ? "수정 마무리" : "② " + (root.done.hint || "마무리"); size: 14; font.bold: true; color: "#9DDFB4" }
                 Btn { width: footer.actionW + 12; height: footer.actionH; tone: "green"; text: "✓  " + root.done.text; size: 20; enabled: root.done.enabled; onClicked: root.act("finish") }
             }
         }
@@ -616,12 +637,13 @@ Rectangle {
         property bool bold: false
         property int align: TextInput.AlignLeft
         property int rightPad: 10
+        property bool locked: false
         property string last: ""
         signal edited(string v)
-        readonly property bool editing: input.activeFocus
-        function focusInput() { input.forceActiveFocus(); input.selectAll() }
+        readonly property bool editing: input.activeFocus && !locked
+        function focusInput() { if (!locked) { input.forceActiveFocus(); input.selectAll() } }
         function plain(t) { return number ? t.replace(/[^0-9]/g, "") : t }
-        function show(v) { return number && !input.activeFocus ? v.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : v }
+        function show(v) { return number && (locked || !input.activeFocus) ? v.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : v }
         // 저장된 값을 보여 줄 때 잘리거나 바뀐 글자가 입력으로 되돌아가지 않게 loading으로 막는다.
         property bool loading: false
         function put(t) { loading = true; input.text = t; loading = false }
@@ -629,8 +651,8 @@ Rectangle {
         onValueChanged: take()
         Component.onCompleted: take()
         radius: 10
-        color: "#15181B"
-        border.width: editing ? 2 : 1
+        color: locked ? "transparent" : "#15181B"
+        border.width: locked ? 0 : editing ? 2 : 1
         border.color: editing ? root.amber : boxHover.hovered ? "#77828D" : "#434C56"
         HoverHandler { id: boxHover; cursorShape: Qt.IBeamCursor }
         TextInput {
@@ -641,7 +663,8 @@ Rectangle {
             horizontalAlignment: box.align
             clip: true
             selectByMouse: true
-            activeFocusOnTab: true
+            readOnly: box.locked
+            activeFocusOnTab: !box.locked
             selectionColor: "#8F6127"
             color: root.ink
             font.family: root.fontFamily; font.pixelSize: 17 * root.k; font.bold: box.bold
@@ -656,7 +679,7 @@ Rectangle {
             onActiveFocusChanged: {
                 var v = box.show(box.last);
                 if (box.number && text !== v) box.put(v);
-                if (activeFocus && box.number) selectAll();
+                if (activeFocus && box.number && !box.locked) selectAll();
             }
             Keys.onReturnPressed: nextItemInFocusChain().forceActiveFocus()
             Keys.onEnterPressed: nextItemInFocusChain().forceActiveFocus()
@@ -679,8 +702,11 @@ Rectangle {
         property string value: ""
         property string hint: ""
         property bool locked: false
+        property string actionText: ""
+        property bool actionEnabled: false
         property string last: ""
         signal edited(string v)
+        signal action()
         property bool loading: false
         function take() { if (value !== last) { last = value; loading = true; area.text = value; loading = false } }
         onValueChanged: take()
@@ -690,7 +716,8 @@ Rectangle {
         border.width: area.activeFocus && !locked ? 2 : 1
         border.color: area.activeFocus && !locked ? root.amber : Qt.rgba(tone.r, tone.g, tone.b, 0.45)
         T { id: noteTitle; x: 16; y: 12; text: noteCard.title; size: 17; font.bold: true; color: noteCard.tone }
-        Tag { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: noteTitle.verticalCenter; text: noteCard.tag; fore: noteCard.tone; back: Qt.rgba(noteCard.tone.r, noteCard.tone.g, noteCard.tone.b, 0.14); size: 13 }
+        Btn { id: noteAction; visible: noteCard.actionText !== ""; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: noteTitle.verticalCenter; width: 122 * root.k; height: 34 * root.k; tone: "amber"; size: 14; text: noteCard.actionText; enabled: noteCard.actionEnabled; onClicked: noteCard.action() }
+        Tag { visible: !noteAction.visible || noteCard.width > 560 * root.k; anchors.right: noteAction.visible ? noteAction.left : parent.right; anchors.rightMargin: noteAction.visible ? 8 : 14; anchors.verticalCenter: noteTitle.verticalCenter; text: noteCard.tag; fore: noteCard.tone; back: Qt.rgba(noteCard.tone.r, noteCard.tone.g, noteCard.tone.b, 0.14); size: 13 }
         Flickable {
             id: noteFlick
             anchors.fill: parent
@@ -706,7 +733,7 @@ Rectangle {
                 wrapMode: TextEdit.Wrap
                 readOnly: noteCard.locked
                 selectByMouse: true
-                activeFocusOnTab: !noteCard.locked
+                activeFocusOnTab: true
                 selectionColor: "#8F6127"
                 color: root.ink
                 font.family: root.fontFamily; font.pixelSize: 17 * root.k
