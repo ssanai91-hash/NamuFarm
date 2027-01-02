@@ -12,6 +12,7 @@ from .list_filters import first_date
 from .modern_ui import QQuickWidget, _load
 from .presentation import date_text, order_stage, phone_text, time_value
 from .ui_theme import status_badge
+from .visuals import avatar_colors
 
 QUOTE_TONES = {"견적확정": "#F3C377", "입금확인": "#9DDFB4", "작성중": "#A5C9FA"}
 STAGES = ("입금확인", "배송준비", "송장등록", "배송완료")
@@ -372,6 +373,115 @@ class InquiryListAdapter(ListAdapter):
                 "note2Title": "저장된 답변", "note2": reply, "infoTitle": "문의 정보",
                 "info": [["종류", q["category"], False], ["이메일", q["customerEmail"] or "없음", False],
                          ["발송", self.table.item(index, 6).text(), False]]}
+
+
+def face(name):
+    """농원·묘목 이름마다 늘 같은 색. 어두운 화면이라 밝은 쪽 색을 쓴다."""
+    return avatar_colors(name)[0]
+
+
+class NurseryListAdapter(ListAdapter):
+    """농원관리와 묘목 목록. 추가·수정·삭제는 기존 창과 확인창을 그대로 쓴다."""
+    def __init__(self, window, page):
+        self.window, self.page, self.table = window, page, page.table
+        self.farms = page.kind == "farms"
+        self.kind, self.page_name = page.kind, "PAGE_FARMS" if self.farms else "PAGE_SPECIES"
+        self.accent = "#B9E0A0"
+        self.pick_hint = "연락처·주소와 가진 묘목이 여기에 표시됩니다" if self.farms else "용도와 재고가 있는 농원이 여기에 표시됩니다"
+
+    def ready(self):
+        return True
+
+    def keys(self):
+        return [row["_key"] for row in self.page.rows]
+
+    def classic(self):
+        p = self.page
+        return [p.table, p.edit_button, p.delete_button] + ([] if self.farms else [
+            p.purpose_label, p.purpose_filter, *p.initial_buttons.values()])
+
+    def buttons(self):
+        p = self.page
+        return {"open": p.edit_button, "primary": p.edit_button, "remove": p.delete_button}
+
+    def actions(self):
+        p = self.page
+        return {"primary": {"text": "농원 정보 수정" if self.farms else "묘목 정보 수정", "enabled": p.edit_button.isEnabled()},
+                "remove": {"text": p.delete_button.text(), "enabled": p.delete_button.isEnabled()}}
+
+    def filter(self, key):
+        kind, _, value = key.partition(":")
+        if kind == "initial":
+            self.page.choose_initial(value)
+        elif kind == "purpose":
+            self.page.purpose_filter.setCurrentIndex(max(0, self.page.purpose_filter.findData(value)))
+
+    def header(self):
+        p = self.page
+        noun = "농원" if self.farms else "묘목"
+        unit = "곳" if self.farms else "종"
+        pending = {op["key"] for op in (p.state or {}).get("pending", [])}
+        waiting = sum(row["_key"] in pending for row in p.rows)
+        chosen = "" if self.farms else p.purpose_filter.currentData()
+        searching = bool(p.search.text().strip())
+        return {"cards": [], "sortText": "",
+                "chips": [] if self.farms else [{"key": "initial:" + title, "title": title, "on": title == p.selected_initial}
+                                                for title in p.initial_buttons],
+                "chips2": [] if self.farms else [{"key": "purpose:" + p.purpose_filter.itemData(i),
+                                                  "title": "전체 용도" if not i else p.purpose_filter.itemText(i),
+                                                  "on": p.purpose_filter.itemData(i) == chosen} for i in range(p.purpose_filter.count())],
+                "summary": f"{noun} {len(p.rows):,}{unit} · 이름순" + (f" · 전송 대기 {waiting:,}건" if waiting else ""),
+                "emptyTitle": "PC 자료를 열면 목록이 표시됩니다" if p.state is None else
+                              "검색 결과가 없습니다" if searching else f"표시할 {noun}이 없습니다",
+                "emptyHint": "" if p.state is None or self.farms else "위에서 다른 초성이나 용도를 골라주세요."}
+
+    def _stock(self):
+        """{농원 또는 묘목: {상대 이름: 수량}}"""
+        farms, species, rows = self.page._stock_maps()
+        mine, other = ("farmKey", "speciesKey") if self.farms else ("speciesKey", "farmKey")
+        names, name = (species, "speciesName") if self.farms else (farms, "farmName")
+        result = {}
+        for row in rows:
+            bucket = result.setdefault(row[mine], {})
+            title = names.get(row[other], {}).get(name, "이름 없음")
+            bucket[title] = bucket.get(title, 0) + row["quantity"]
+        return result
+
+    def _status(self, row):
+        if row["_key"] in {op["key"] for op in (self.page.state or {}).get("pending", [])}:
+            return "전송 대기", "#F3C377"
+        if not self.farms and not row["isActive"]:
+            return "사용 중지", "#C7D0D7"
+        return ("동기화됨" if self.farms else "사용 중"), "#9DDFB4"
+
+    def rows(self):
+        stock, unit, result = self._stock(), "종" if self.farms else "곳", []
+        for row in self.page.rows:
+            held = stock.get(row["_key"], {})
+            status, tone = self._status(row)
+            name = row["farmName"] if self.farms else row["speciesName"]
+            result.append({**{k: v for k, v in person(name, "").items() if k != "phone"}, "id": row["_key"], "face": face(name),
+                           "ref": (phone_text(row["phone"]) or "연락처 없음") if self.farms else (row["category"] or "용도 미지정"),
+                           "items": (row["address"] or "주소 없음") if self.farms else
+                                    (", ".join(list(held)[:3]) + (f" 외 {len(held) - 3}곳" if len(held) > 3 else "") or "재고 있는 농원 없음"),
+                           "date": row["memo"].replace("\n", " ") or "메모 없음", "extra": "",
+                           "amount": f"{sum(held.values()):,}주" if held else "재고 없음", "status": status, "tone": tone})
+        return result
+
+    def detail(self, index):
+        row = self.page.rows[index]
+        held = self._stock().get(row["_key"], {})
+        status, tone = self._status(row)
+        name = row["farmName"] if self.farms else row["speciesName"]
+        info = ([["주소", row["address"] or "없음", False]] if self.farms else
+                [["용도", row["category"] or "미지정", False], ["농원 사용명", row["farmName"] or "없음", False]])
+        return {**person(name, row["phone"] if self.farms else ""), "face": face(name), "noPhone": not self.farms,
+                "status": status, "tone": tone, "ref": "", "infoTitle": "농원 정보" if self.farms else "묘목 정보", "info": info,
+                "itemsTitle": "가진 묘목" if self.farms else "재고 있는 농원",
+                "kinds": f"{len(held):,}{'종' if self.farms else '곳'} · {sum(held.values()):,}주",
+                "items": [{"name": title, "spec": "", "quantity": f"{count:,}주"}
+                          for title, count in sorted(held.items(), key=lambda item: -item[1])],
+                "noteTitle": "메모", "note": row["memo"]}
 
 
 class ModernList(QWidget):

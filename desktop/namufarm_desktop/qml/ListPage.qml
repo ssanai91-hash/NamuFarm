@@ -49,7 +49,7 @@ Rectangle {
         namufarm.select(rows[next].id);
         list.positionViewAtIndex(next, ListView.Contain);
     }
-    readonly property var blankRow: ({id: "", name: "", initial: "", ref: "", items: "", amount: "", date: "", status: "", tone: "#888888", extra: ""})
+    readonly property var blankRow: ({id: "", name: "", initial: "", ref: "", items: "", amount: "", date: "", status: "", tone: "#888888", extra: "", face: ""})
     // 줄 수만 맞추고 내용은 제자리 갱신한다(스크롤 중 모델 통째 교체는 Qt 강제 종료를 일으켰음).
     ListModel { id: slots }
     onRowsChanged: {
@@ -214,7 +214,7 @@ Rectangle {
                         id: face
                         visible: !root.tight
                         x: 18; anchors.verticalCenter: parent.verticalCenter
-                        side: 44 * root.k; letter: row.r.initial; tone: root.accent
+                        side: 44 * root.k; letter: row.r.initial; tone: row.r.face || root.accent
                     }
                     Column {
                         x: face.visible ? face.x + face.width + 14 : 18
@@ -260,7 +260,7 @@ Rectangle {
                 width: parent.width - 60
                 spacing: 10
                 T { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyTitle; size: 20; font.bold: true; color: root.ink; wrapMode: Text.WordWrap }
-                T { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyHint; size: 16; color: root.soft; wrapMode: Text.WordWrap }
+                T { visible: text !== ""; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyHint; size: 16; color: root.soft; wrapMode: Text.WordWrap }
             }
         }
 
@@ -308,7 +308,7 @@ Rectangle {
                             spacing: 9
                             Item {
                                 width: parent.width; height: Math.max(heroFace.height, heroText.height)
-                                Avatar { id: heroFace; side: 50 * root.k; letter: root.detail.initial || ""; tone: root.accent }
+                                Avatar { id: heroFace; side: 50 * root.k; letter: root.detail.initial || ""; tone: root.detail.face || root.accent }
                                 Column {
                                     id: heroText
                                     anchors.left: heroFace.right; anchors.leftMargin: 13

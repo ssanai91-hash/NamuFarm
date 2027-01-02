@@ -5526,13 +5526,19 @@ class SellerWindow(MainWindow):
                     self.modern_requests.view.sceneGraphError.connect(self.modern_graphics_failed)
                     self.request_page_layout.insertWidget(
                         self.request_page_layout.indexOf(self.request_splitter) + 1, self.modern_requests, 1)
-                from .modern_lists import InquiryListAdapter, ModernList, QuoteListAdapter, SaleListAdapter
+                from .modern_lists import InquiryListAdapter, ModernList, NurseryListAdapter, QuoteListAdapter, SaleListAdapter
                 views = {"draft": ModernList(QuoteListAdapter(self), self), "sale": ModernList(SaleListAdapter(self), self),
-                         "inquiry": ModernList(InquiryListAdapter(self), self)}
+                         "inquiry": ModernList(InquiryListAdapter(self), self),
+                         "farms": ModernList(NurseryListAdapter(self, self.farms_page), self),
+                         "species": ModernList(NurseryListAdapter(self, self.species_page), self)}
                 from .modern_shipping import ModernShipping
-                views["shipping"] = ModernShipping(self)
+                from .modern_stock import ModernStock
+                views["shipping"], views["stock"] = ModernShipping(self), ModernStock(self)
                 for kind, page_layout, anchor in (("shipping", self.shipping_page_layout, self.shipping_table),
                                                   ("inquiry", self.inquiries_page.layout(), self.inquiries_page.table),
+                                                  ("farms", self.farms_page.layout(), self.farms_page.table),
+                                                  ("species", self.species_page.species_layout, self.species_page.table),
+                                                  ("stock", self.species_page.stock_layout, self.species_page.stock_classic),
                                                   ("draft", self.draft_page_layout, self.draft_table),
                                                   ("sale", self.sale_page_layout, self.sale_splitter)):
                     views[kind].view.sceneGraphError.connect(self.modern_graphics_failed)

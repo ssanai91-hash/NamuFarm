@@ -162,6 +162,7 @@ class NurseryPage(QWidget):
         self.search.setPlaceholderText('농원명 · 전화번호 검색' if kind == 'farms' else '묘목명 검색')
         self.search.textChanged.connect(self.refresh_local)
         tools.addWidget(self.search, 1)
+        tools.addStretch(1)  # 검색칸 폭이 정해져 있어 남는 자리를 버튼이 나눠 갖지 않게 한다.
         self.add_button = QPushButton('농원 추가' if kind == 'farms' else '묘목 추가')
         self.add_button.setIcon(concept_icon('농원' if kind == 'farms' else '묘목', 22))
         self.edit_button = QPushButton('수정')
@@ -204,10 +205,11 @@ class NurseryPage(QWidget):
         if kind == 'species':
             self.tabs = QTabWidget()
             species_list = QWidget()
-            species_layout = QVBoxLayout(species_list)
+            self.species_layout = species_layout = QVBoxLayout(species_list)
             species_layout.setContentsMargins(0, 0, 0, 0)
             purposes = QHBoxLayout()
-            purposes.addWidget(QLabel('용도'))
+            self.purpose_label = QLabel('용도')
+            purposes.addWidget(self.purpose_label)
             self.purpose_filter = QComboBox()
             self.purpose_filter.setAccessibleName('묘목 용도 필터')
             self.purpose_filter.addItem('전체', '')
@@ -315,6 +317,8 @@ class NurseryPage(QWidget):
             selected = 0 <= self.stock_table.currentRow() < len(self.stock_rows)
             self.stock_edit.setEnabled(ready and selected)
             self.stock_zero.setEnabled(ready and selected)
+        if hasattr(self.owner, 'sync_modern_lists'):
+            self.owner.sync_modern_lists()  # V2 새 화면 표시 갱신
 
     def changed(self):
         self.owner.refresh_nursery()
@@ -448,7 +452,13 @@ class NurseryPage(QWidget):
         self.stock_mode, self.stock_initial, self.stock_key, self.stock_show_all = 'farm', INITIALS[0], None, False
         self.stock_entries = []
         page = QWidget()
-        outer = QHBoxLayout(page)
+        shell = QVBoxLayout(page)
+        shell.setContentsMargins(0, 0, 0, 0)
+        self.stock_classic = QWidget()  # V2 재고 화면을 쓰면 통째로 숨긴다.
+        shell.addWidget(self.stock_classic, 1)
+        self.stock_layout = shell
+        self.stock_marks, self.low_count, self.stock_more_text = set(), 0, ''
+        outer = QHBoxLayout(self.stock_classic)
         left_box = QWidget()
         left_box.setMaximumWidth(380)
         left = QVBoxLayout(left_box)
@@ -658,12 +668,14 @@ class NurseryPage(QWidget):
             self.stock_more.show()
         else:
             self.stock_more.hide()
-        low = len(self._low_stock())
+        self.stock_more_text = self.stock_more.text() if not self.stock_more.isHidden() else ''
+        low = self.low_count = len(self._low_stock())
         self.stock_low.setText(f'20주 이하 {low}건 ›')
         self.stock_low.setVisible(low > 0)
         for value, btn in self.stock_mode_buttons.items():
             btn.setChecked(value == self.stock_mode)
         stocked_keys = {r['farmKey' if by_farm else 'speciesKey'] for r in rows}
+        self.stock_marks = {stock_initial(r[name_key]) for k, r in source.items() if k in stocked_keys}
         for title, btn in self.stock_initial_buttons.items():
             btn.setChecked(title == self.stock_initial)
             btn.setEnabled(any(stock_initial(r[name_key]) == title for r in source.values()))
