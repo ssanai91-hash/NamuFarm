@@ -4843,7 +4843,7 @@ class SellerWindow(MainWindow):
                 selectedId=row["requestId"] if row else "",
                 detail=request_detail_data(row, row["requestId"] in drafting, phone_text, date_text) if row else None,
                 emptyTitle="검색 결과가 없습니다" if searching else "새 견적요청이 없습니다",
-                emptyHint="검색어를 지우거나 견적 가져오기를 확인하세요." if searching else "견적 가져오기(F5)로 최신 요청을 확인하세요.",
+                emptyHint="검색어를 지우거나 F5로 견적을 가져와 확인하세요." if searching else "F5 또는 업무현황의 견적 가져오기로 최신 요청을 확인하세요.",
                 openEnabled=self.request_detail_primary.isEnabled(), deleteEnabled=bool(self.manager and not self.task and self.data.get("paired") and not getattr(self, "demo_mode", False)),
                 busy=self.task is not None, large=bool(QApplication.instance().property("namufarmLargeFont")))
         except Exception as error:  # 표시 실패가 업무를 막지 않도록 기존 목록으로 돌아간다.
@@ -5355,6 +5355,10 @@ class SellerWindow(MainWindow):
         if index == self.PAGE_COMPLETED:
             self.completed_page.refresh()
         self.update_page_title(index)
+        if hasattr(self, "full_sync_button"):
+            # 2027-01-02 요청: 휴대폰 연결·가져오기·전체 동기화 버튼은 업무현황에만 둔다(F5는 어느 화면에서나 동작).
+            for widget in (self.phone_connection_button, self.sync_button, self.full_sync_button):
+                widget.setVisible(index == self.PAGE_HOME)
         if hasattr(self, "page_action_widgets"):
             for page, widget in self.page_action_widgets.items():
                 # 새 화면 안에 같은 버튼이 있으면 머리글에서는 숨긴다.
@@ -5933,7 +5937,7 @@ class SellerWindow(MainWindow):
             self.status_auto.setText("자동 가져오기 켜짐" if self.auto_check.isChecked() else "자동 가져오기 꺼짐")
         self.storage_status.setText(text)
         self.storage_status.setToolTip(
-            "서버가 원본입니다. 견적 가져오기(F5)는 견적요청·확정견적만 갱신합니다. "
+            "서버가 원본입니다. 업무현황의 견적 가져오기(F5)는 견적요청·확정견적만 갱신합니다. "
             "전체 동기화는 견적·판매·문의·농원·묘목·재고를 서버에서 받습니다. "
             "판매는 로컬 DB에서 관리하고 저장한 변경은 즉시 서버 전송을 시도합니다. "
             "‘엑셀 파일 저장’은 파일 내보내기이며 서버에 전송하지 않습니다.\n" +
