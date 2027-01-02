@@ -4437,9 +4437,13 @@ class SellerWindow(MainWindow):
         self.ui_settings = QSettings("NamuFarm", "NamuFarmDesktop")
         self.large_font_check.setChecked(self.ui_settings.value("ui/largeFont", False, type=bool))
         self.large_font_check.toggled.connect(self.apply_design_scale)
+        self.modern_ui_check.setChecked(self.ui_settings.value("ui/modernUi", True, type=bool))
+        self.modern_ui_check.toggled.connect(self.apply_modern_ui)
+        self.progress_toast = None
         for widget in self.findChildren(type(self.request_table)):
             polish_table(widget)
         self.apply_design_scale(self.large_font_check.isChecked())
+        self.apply_modern_ui(self.modern_ui_check.isChecked())
         self.save_button.setObjectName("primary")
         self.next_button.setObjectName("primary")
         # 판매·고객 관리는 목록 + 전용 팝업으로 동작합니다. 기존 내장 편집기는
@@ -4587,6 +4591,13 @@ class SellerWindow(MainWindow):
         if progress is not None:
             self.task.operation_progress = progress
             self.task.progress.connect(progress.status.setText)
+        elif starting and self.task is not None and self.workspace_ready:
+            # V2 진행 알림: 기존 진행 문구를 그대로 보여 주기만 한다(작업 흐름·재시도 불변).
+            toast = self.modern_progress_toast()
+            if toast is not None:
+                toast.start(title, bool(QApplication.instance().property("namufarmLargeFont")))
+                self.task.progress.connect(toast.step)
+                self.task.progress_toast = toast
         if starting and self.workspace_ready:
             self.set_status_state("working", "처리 중")
 
@@ -5308,7 +5319,11 @@ class SellerWindow(MainWindow):
         self.dashboard_sync.setStyleSheet("color:#ABB5BD;font-size:16px;")
         layout.addWidget(self.dashboard_sync)
         layout.addStretch()
-        return page
+        # V2 QML 시범 화면은 같은 자리에 겹쳐 두고, 설정에서 켜면 보여 준다(기존 화면은 항상 유지).
+        self.dashboard_stack = QStackedWidget()
+        self.dashboard_stack.addWidget(page)
+        self.modern_dashboard = None
+        return self.dashboard_stack
 
     @staticmethod
     def dashboard_sale_matches(row, wanted):
@@ -5403,6 +5418,63 @@ class SellerWindow(MainWindow):
         self.dashboard_manual_quote.setEnabled(bool(self.manager and not self.task and not getattr(self, "demo_mode", False)))
         self.dashboard_shipping_shortcut.setEnabled(available)
         self.dashboard_sync.setStyleSheet("color:" + ("#F49797" if duplicate_orders or self._last_storage_transfer_error or self.data.get("copyError") else "#ABB5BD") + ";font-size:16px;")
+        self.sync_modern_dashboard(bool(duplicate_orders or self._last_storage_transfer_error or self.data.get("copyError")))
+
+    def apply_modern_ui(self, enabled):
+        """V2 QML 화면 켜기/끄기. 불러오기 실패 시 기존 화면으로 돌아가고 설정을 끈다."""
+        enabled = bool(enabled)
+        self.ui_settings.setValue("ui/modernUi", enabled)
+        if enabled and self.modern_dashboard is None:
+            from .modern_ui import ModernDashboard, qml_available
+            try:
+                if not qml_available():
+                    raise RuntimeError("QML 화면 부품이 설치되어 있지 않습니다.")
+                self.modern_dashboard = ModernDashboard(self.open_dashboard_item, self.new_manual_quote,
+                                                        self.open_dashboard_shipping, self)
+                self.dashboard_stack.addWidget(self.modern_dashboard)
+            except Exception as error:
+                self.modern_dashboard = None
+                self.message.setText("새 화면을 불러오지 못해 기존 화면을 사용합니다 · " + str(error)[:160])
+                self.modern_ui_check.blockSignals(True)
+                self.modern_ui_check.setChecked(False)
+                self.modern_ui_check.blockSignals(False)
+                self.ui_settings.setValue("ui/modernUi", False)
+                enabled = False
+        if self.modern_dashboard is not None:
+            self.dashboard_stack.setCurrentWidget(self.modern_dashboard if enabled else self.dashboard_stack.widget(0))
+        if not enabled and self.progress_toast:
+            self.progress_toast.dismiss()
+        self.refresh_dashboard()
+
+    def sync_modern_dashboard(self, alert=False):
+        if getattr(self, "modern_dashboard", None) is None or self.dashboard_stack.currentWidget() is not self.modern_dashboard:
+            return
+        current = datetime.now(SEOUL)
+        weekday = ("월", "화", "수", "목", "금", "토", "일")[current.weekday()]
+        try:
+            self.modern_dashboard.update_values(
+                {key: widget.text() for key, widget in self.dashboard_values.items()},
+                date_text=f"{current:%Y.%m.%d} ({weekday})", status_text=self.dashboard_sync.text(),
+                alert=alert, busy=self.task is not None,
+                manual_enabled=self.dashboard_manual_quote.isEnabled(),
+                shipping_enabled=self.dashboard_shipping_shortcut.isEnabled(),
+                large=bool(QApplication.instance().property("namufarmLargeFont")))
+        except Exception as error:  # 표시 실패가 업무를 막지 않도록 기존 화면으로 돌아간다.
+            self.message.setText("새 화면 표시 오류로 기존 화면을 사용합니다 · " + str(error)[:160])
+            self.dashboard_stack.setCurrentIndex(0)
+
+    def modern_progress_toast(self):
+        if not (hasattr(self, "modern_ui_check") and self.modern_ui_check.isChecked()):
+            return None
+        if self.progress_toast is None:
+            from .modern_ui import ProgressToast, qml_available
+            if not qml_available():
+                return None
+            try:
+                self.progress_toast = ProgressToast(self)
+            except Exception:
+                self.progress_toast = False  # 한 번 실패하면 기존 아래 상태줄만 사용
+        return self.progress_toast or None
 
     def open_dashboard_shipping(self):
         if self.tracking_input.isModified() and self.tracking_input.text().strip():
@@ -5590,6 +5662,10 @@ class SellerWindow(MainWindow):
             self.set_status_state("error" if error or sync_errors or copy_error else "success",
                                   read_scope + (" 실패" if error else " 일부 확인 필요" if sync_errors or copy_error else " 완료"))
         self.refresh_storage_status()
+        toast = getattr(task, "progress_toast", None)
+        if toast is not None:
+            toast.finish(self.server_log_frame.property("state") != "error",
+                         getattr(self.message, "details", self.message.text()))
 
     def refresh_storage_status(self):
         if not hasattr(self, "storage_status"):
