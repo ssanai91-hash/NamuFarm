@@ -2,7 +2,7 @@
 
 - 값의 기준은 항상 QuoteDialog의 기존 입력칸이다. QML 입력은 즉시 그 칸에 들어가고,
   계산·검증·임시저장·PDF·문자·메일·견적완료는 기존 버튼/함수를 그대로 거친다.
-- 그래서 작성 중 언제든 입력을 잃지 않고 기존 화면으로 되돌릴 수 있다(detach).
+- 표시 오류가 나면 입력을 잃지 않고 자동으로 기존 화면으로 돌아간다(detach). 수동 전환은 연결·설정의 '새 화면 사용'.
 - 작성(edit), 확정견적의 묘목정보 수정(items), 확정견적 확인(confirmed)에 함께 쓴다.
   confirmed에서는 품목·택배비 입력을 받지 않고, 입금확인은 기존 확인 문자 절차를 그대로 거친다.
 """
@@ -106,9 +106,7 @@ class WorkbenchBridge(QObject):
                    "generate": dialog.generate_quote_button, "preview": dialog.preview_quote_button,
                    "sms": dialog.sms_button, "mail": dialog.email_button, "finish": dialog.confirm_button,
                    "saveNote": getattr(dialog, "save_note_button", None)}
-        if name == "classic":
-            self._later(self.overlay.detach)
-        elif name == "add" and self.overlay.mode != "confirmed":
+        if name == "add" and self.overlay.mode != "confirmed":
             self._later(self.overlay.add_item)
         elif buttons.get(name) is not None:
             self._later(buttons[name].click)  # 기존 활성 조건을 그대로 따른다.
@@ -224,6 +222,8 @@ class WorkbenchOverlay(DialogOverlay):
             for key, text in (("species", "묘목명을"), ("quantity", "수량을"), ("price", "판매 단가를")):
                 if not row[key].strip() or (key == "quantity" and not row[key].strip("0")):
                     return f"{index}번 {text} 입력해주세요"
+        if self.dialog.shipping_prepaid.isChecked() and not self.dialog.shipping_fee.text().strip():
+            return "선불 택배비를 입력해주세요"
         return self.dialog.total.text()
 
     def snapshot(self):
@@ -252,6 +252,7 @@ class WorkbenchOverlay(DialogOverlay):
         reference = str(draft.get("requestReceiptNumber") or "")
         invalid = bool(dialog.total.property("invalid"))
         formal = bool(draft.get("formalQuoteRequested"))
+        freight, prepaid = getattr(dialog, "freight_text", ""), dialog.shipping_prepaid.isChecked()
 
         def channel(button, badge):
             return {"status": badge.text(), "state": str(badge.property("state") or "idle"), "enabled": button.isEnabledTo(dialog)}
@@ -272,7 +273,9 @@ class WorkbenchOverlay(DialogOverlay):
             "hasOriginal": bool(dialog.simple_request), "original": str(draft.get("requestNote") or ""),
             "note": dialog.note.toPlainText(),
             "total": {"text": self._problem(rows) if invalid else dialog.total.text(),
-                      "detail": "" if invalid else dialog.amount_detail.text(), "invalid": invalid},
+                      # 택배비는 금액 안내에서 떼어 합계 바로 위에 따로 보여 준다.
+                      "detail": "" if invalid else dialog.amount_detail.text().replace(" · " + freight, ""),
+                      "freight": "" if invalid else ("＋ " if prepaid else "") + freight, "prepaid": prepaid, "invalid": invalid},
             "sms": channel(dialog.sms_button, dialog.sms_status_badge),
             "mail": channel(dialog.email_button, dialog.email_status_badge),
             "done": {"text": dialog.confirm_button.text(), "enabled": dialog.confirm_button.isEnabledTo(dialog),

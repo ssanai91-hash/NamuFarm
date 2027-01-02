@@ -27,7 +27,7 @@ Rectangle {
     property bool hasOriginal: false   // 접수된 요청만 고객 원문이 있다
     property string original: ""
     property string note: ""
-    property var total: ({text: "", detail: "", invalid: false})
+    property var total: ({text: "", detail: "", freight: "", prepaid: false, invalid: false})
     property var sms: ({status: "", state: "idle", enabled: false})
     property var mail: ({status: "", state: "idle", enabled: false})
     property var done: ({text: "견적완료", enabled: false, hint: ""})
@@ -111,7 +111,6 @@ Rectangle {
             anchors.right: parent.right; anchors.rightMargin: 18
             anchors.verticalCenter: parent.verticalCenter
             spacing: 12
-            Btn { width: 128 * root.k; height: 38 * root.k; text: "기존 화면으로"; size: 14; onClicked: root.act("classic") }
             Btn { width: 44 * root.k; height: 44 * root.k; text: "✕"; size: 17; onClicked: root.act("close") }
         }
     }
@@ -521,7 +520,8 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(150, sendGroup.x - anchors.rightMargin - (root.tight ? 210 : 325) * root.k)
             spacing: 2
-            T { width: parent.width; horizontalAlignment: Text.AlignRight; text: root.total.detail; size: 14; color: root.soft }
+            T { width: parent.width; horizontalAlignment: Text.AlignRight; text: root.total.detail; size: root.tight ? 14 : 16; color: "#D3DADF" }
+            T { visible: text !== ""; width: parent.width; horizontalAlignment: Text.AlignRight; text: root.total.freight || ""; size: root.tight ? 14 : 16; font.bold: root.total.prepaid; color: root.total.prepaid ? "#F3C377" : root.soft }
             T {
                 width: parent.width; horizontalAlignment: Text.AlignRight
                 text: root.total.text

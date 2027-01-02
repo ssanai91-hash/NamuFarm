@@ -1,7 +1,7 @@
 """V2 QML 고객·배송정보 수정 창. 기존 CustomerOrderDialog 위에 덮는 화면이며 업무 로직을 갖지 않는다.
 
 QML 입력은 즉시 기존 입력칸에 넣고, 수정 저장·송장 준비·구매취소·복원과 입력 확인은
-기존 버튼/함수를 그대로 거친다. '기존 화면으로' 바꿔도 입력은 기존 칸에 남아 있다.
+기존 버튼/함수를 그대로 거친다. 표시 오류로 기존 화면에 돌아가도 입력은 기존 칸에 남아 있다.
 """
 from PySide6.QtCore import QObject, QTimer, Slot
 from PySide6.QtWidgets import QApplication, QFrame
@@ -39,9 +39,7 @@ class OrderBridge(QObject):
         if name == "copy":
             QApplication.clipboard().setText(phone_text(dialog.customer_fields["customerPhone"].text().strip()))
             return
-        if name == "classic":
-            action = self.overlay.detach
-        elif name == "address":
+        if name == "address":
             action = self.overlay.find_address
         elif name in self.overlay.buttons:
             action = self.overlay.buttons[name].click

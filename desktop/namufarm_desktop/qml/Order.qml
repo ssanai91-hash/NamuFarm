@@ -63,7 +63,6 @@ Rectangle {
             id: headRight
             anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
             spacing: 12
-            Btn { width: 128 * root.k; height: 38 * root.k; text: "기존 화면으로"; size: 14; onClicked: root.act("classic") }
             Btn { width: 44 * root.k; height: 44 * root.k; text: "✕"; size: 17; onClicked: root.act("close") }
         }
     }

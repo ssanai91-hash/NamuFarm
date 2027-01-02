@@ -78,10 +78,14 @@ def card(title):
     return frame, layout
 
 
+def quote_freight_text(draft):
+    return f"선불 택배비 {draft['shippingFee']:,}원" if draft["isPrepaid"] else "택배비 후불 · 별도"
+
+
 def quote_amount_detail(draft):
     """The same item/freight breakdown beside totals and before delivery."""
     items = sum(item["quantity"] * item["unitPrice"] for item in draft["items"])
-    freight = (f"선불 택배비 {draft['shippingFee']:,}원" if draft["isPrepaid"] else "택배비 후불 · 별도")
+    freight = quote_freight_text(draft)
     parts = [f"묘목 {items:,}원", freight]
     if draft.get("taxAmount"):
         parts.append(f"세액 {draft['taxAmount']:,}원")
@@ -2346,9 +2350,8 @@ class QuoteDialog(QuoteDeliveryTools, QDialog):
                 self.set_workbench_items_count(draft["items"])
             self.total.setText(f"{amount['total']:,}원" if self.workbench else f"합계 {amount['total']:,}원")
             if self.workbench:
-                self.amount_detail.setText(
-                    f"총 수량 {amount['quantity']:,}주 · 묘목 금액 {sum(i['quantity'] * i['unitPrice'] for i in draft['items']):,}원"
-                )
+                self.amount_detail.setText(f"총 수량 {amount['quantity']:,}주 · {quote_amount_detail(draft)}")
+                self.freight_text = quote_freight_text(draft)
             else:
                 self.amount_detail.setText(
                     f"{amount['quantity']:,}주   ·   공급가 {amount['supply']:,}원   ·   세액 {amount['tax']:,}원\n"
@@ -3207,6 +3210,7 @@ class QuoteDeliveryDialog(QuoteDialog):
             self.set_workbench_items_count(current["items"])
             self.total.setText(f"{amount['total']:,}원")
             self.amount_detail.setText(f"총 수량 {amount['quantity']:,}주 · {quote_amount_detail(current)}")
+            self.freight_text = quote_freight_text(current)
         except UserError:
             invalid = True
             self.total.setText("택배비를 확인해주세요")
