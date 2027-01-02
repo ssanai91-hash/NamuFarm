@@ -1031,7 +1031,7 @@ class MainWindow(QMainWindow):
         self.auto_check.setToolTip("서버 자료를 PC에 반영합니다. 이전 PC 수정이나 문자·메일은 자동 재전송하지 않습니다.")
         self.auto_check.setChecked(True)
         self.large_font_check = QCheckBox("큰 글씨로 보기")
-        self.modern_ui_check = QCheckBox("새 화면 사용 (시범) · 업무현황·견적요청·견적 작업대·판매관리·배송·진행 알림")
+        self.modern_ui_check = QCheckBox("새 화면 사용 (시범) · 끄면 기존 화면으로 돌아갑니다")
         self.modern_ui_check.setToolTip("QML 새 화면입니다. 표시가 이상하면 끄면 기존 화면으로 바로 돌아갑니다.")
         local_layout.addWidget(self.auto_check)
         local_layout.addWidget(self.large_font_check)

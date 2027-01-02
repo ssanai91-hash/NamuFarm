@@ -76,9 +76,33 @@ class ListBridge(QObject):
         QApplication.clipboard().setText(self.phone)
 
 
-class QuoteListAdapter:
+class ListAdapter:
+    """공통 목록 화면에 값을 주는 틀. 기존 위젯을 읽고 누를 뿐 자료를 바꾸지 않는다."""
+    kind, accent, pick_hint, page_name = "", "#9DDFB4", "", ""
+    window = table = None
+
+    def page_index(self):
+        return getattr(self.window, self.page_name)
+
+    def has_more(self):
+        return bool(self.window._list_has_more.get(self.kind))
+
+    def more_button(self):
+        return None
+
+    def all_period(self):
+        return True
+
+    def filter(self, key):
+        pass
+
+    def act(self, name):
+        pass
+
+
+class QuoteListAdapter(ListAdapter):
     """견적 작업대 목록"""
-    kind = "draft"
+    kind, page_name = "draft", "PAGE_QUOTES"
     accent, pick_hint = "#F3C377", "견적 내용을 확인하고 이어서 처리할 수 있어요"
 
     def __init__(self, window):
@@ -118,6 +142,9 @@ class QuoteListAdapter:
             w.sort_drafts_by_header(3)
         elif name == "more":
             w.more_list_rows("draft")
+
+    def all_period(self):
+        return self.window.draft_period.key == "all"
 
     def header(self):
         w, wanted = self.window, self.window.draft_state.currentText()
@@ -170,9 +197,9 @@ class QuoteListAdapter:
                 "noteTitle": "판매자 요청사항", "note": str(draft.get("note") or "")}
 
 
-class SaleListAdapter:
+class SaleListAdapter(ListAdapter):
     """판매관리"""
-    kind = "sale"
+    kind, page_name = "sale", "PAGE_SALES"
     accent, pick_hint = "#9DDFB4", "배송 단계와 다음 할 일이 여기에 표시됩니다"
 
     def __init__(self, window):
@@ -211,6 +238,9 @@ class SaleListAdapter:
             self.window.sale_period.set_key("all")
         elif name == "more":
             self.window.more_list_rows("sale")
+
+    def all_period(self):
+        return self.window.sale_period.key == "all"
 
     def header(self):
         w, wanted = self.window, self.window.state_filter.currentText()
@@ -262,6 +292,88 @@ class SaleListAdapter:
                 "kinds": f"{len(items):,}종", "items": item_rows(items), "infoTitle": "결제 · 배송", "info": info, "note": ""}
 
 
+class InquiryListAdapter(ListAdapter):
+    """고객문의. 답변·발송은 기존 답변 창에서 한다."""
+    kind, page_name = "inquiry", "PAGE_INQUIRIES"
+    accent, pick_hint = "#F0A8CB", "문의 내용과 보낸 답변이 여기에 표시됩니다"
+    TONES = {"open": "#F3C377", "closed": "#9DDFB4"}
+    LABELS = {"open": "답변 필요", "closed": "처리 완료"}
+
+    def __init__(self, window):
+        self.window, self.page = window, window.inquiries_page
+        self.table = self.page.table
+
+    def ready(self):
+        return True
+
+    def keys(self):
+        return unique_keys([row["requestId"] for row in self.page.rows])
+
+    def classic(self):
+        p = self.page
+        return [p.filter, p.summary, p.table, p.hint]
+
+    def has_more(self):
+        return bool(getattr(self.page, "has_more", False))
+
+    def more_button(self):
+        return self.page.more
+
+    def buttons(self):
+        return {"open": self.page.open_button, "primary": self.page.open_button}
+
+    def actions(self):
+        row = self.page.selected()
+        text = "답변하기  →" if not row or row["status"] == "open" else "답변 내용 열기  →"
+        return {"primary": {"text": text, "enabled": self.page.open_button.isEnabled()}}
+
+    def filter(self, key):
+        self.page.filter.setCurrentIndex(int(key))
+
+    def act(self, name):
+        if name == "more":
+            self.page.load_more()
+
+    def header(self):
+        p, counts = self.page, getattr(self.page, "counts", (0, 0))
+        wanted = p.filter.currentIndex()
+        cards = [{"key": str(i), "title": title, "count": f"{count:,}", "unit": "건", "note": note, "tone": tone, "on": wanted == i}
+                 for i, title, count, note, tone in (
+                     (0, "답변 필요", counts[0], "모든 연도", "#F3C377"), (1, "처리 완료", counts[1], "보관된 문의", "#9DDFB4"),
+                     (2, "전체 문의", sum(counts), "", "#C7D0D7"))]
+        demo = bool(getattr(self.window, "demo_mode", False))
+        problem = getattr(p, "copy_error", "") or getattr(p, "load_error", "")
+        return {"cards": cards, "chips": [], "sortText": "",
+                "summary": problem or (f"{p.matched_count:,}건 중 {len(p.rows):,}건 표시 · 최근 접수순" if self.has_more() else f"{len(p.rows):,}건 · 최근 접수순"),
+                "emptyTitle": "미리보기에서는 문의를 불러오지 않습니다" if demo else
+                              "검색 결과가 없습니다" if p.search.text().strip() else
+                              "답변할 문의가 없습니다" if wanted == 0 else "보관된 문의가 없습니다",
+                "emptyHint": "" if demo else "불러오기를 누르면 서버의 최신 문의를 확인합니다."}
+
+    def rows(self):
+        result = []
+        for index, (row, key) in enumerate(zip(self.page.rows, self.keys())):
+            q = row["inquiry"]
+            delivery = self.table.item(index, 6).text()
+            result.append({**{k: v for k, v in person(q["customerName"], "").items() if k != "phone"}, "id": key,
+                           "ref": phone_text(q["customerPhone"]), "items": q["message"].replace("\n", " "),
+                           "amount": q["category"], "date": date_text(row["createdAt"]) + "  ·  " + delivery,
+                           "status": self.LABELS.get(row["status"], row["status"]), "tone": self.TONES.get(row["status"], "#C7D0D7"),
+                           "extra": delivery + " · 확인 필요" if (row.get("delivery") or {}).get("state") in ("sending", "unknown", "failed") else ""})
+        return result
+
+    def detail(self, index):
+        row = self.page.rows[index]
+        q = row["inquiry"]
+        reply = (row.get("reply") or {}).get("text") or ""
+        return {**person(q["customerName"], q["customerPhone"]), "status": self.LABELS.get(row["status"], row["status"]),
+                "tone": self.TONES.get(row["status"], "#C7D0D7"), "ref": row["inquiryNumber"] + "  ·  " + date_text(row["createdAt"]),
+                "noteTitle": "문의 내용", "note": q["message"], "noteBig": True,
+                "note2Title": "저장된 답변", "note2": reply, "infoTitle": "문의 정보",
+                "info": [["종류", q["category"], False], ["이메일", q["customerEmail"] or "없음", False],
+                         ["발송", self.table.item(index, 6).text(), False]]}
+
+
 class ModernList(QWidget):
     def __init__(self, adapter, parent=None):
         super().__init__(parent)
@@ -298,8 +410,8 @@ class ModernList(QWidget):
         chosen = 0 <= index < len(keys)
         detail = adapter.detail(index) if chosen else {}
         values = {**adapter.header(), "rows": adapter.rows(), "selectedId": keys[index] if chosen else "", "detail": detail,
-                  "actions": adapter.actions(), "allPeriod": adapter.period.key == "all",
-                  "hasMore": bool(adapter.window._list_has_more.get(adapter.kind)),
+                  "actions": adapter.actions(), "allPeriod": adapter.all_period(),
+                  "hasMore": adapter.has_more(),
                   "busy": busy, "large": large}
         self.bridge.phone = detail.get("phone", "")
         for name, value in values.items():
@@ -310,8 +422,13 @@ class ModernList(QWidget):
     def set_active(self, active):
         for widget in self.adapter.classic():
             widget.setVisible(not active)
-        self.adapter.more_button().setVisible(not active and bool(self.adapter.window._list_has_more.get(self.adapter.kind)))
+        more = self.adapter.more_button()
+        if more is not None:
+            more.setVisible(not active and self.adapter.has_more())
         self.setVisible(active)
+
+    def page_index(self):
+        return self.adapter.page_index()
 
     def detail_inset(self):
         return int(self.root.property("detailWidth") or 0) + 12

@@ -105,6 +105,7 @@ class InquiryPage(QWidget):
             self.summary.setText(message)
             self.hint.setText(message)
             self.more.hide()
+            self.has_more, self.counts = False, (0, 0)
             if hasattr(self.owner, 'set_page_count'):
                 self.owner.set_page_count(self.owner.PAGE_INQUIRIES, 0)
             self.update_controls()
@@ -114,7 +115,9 @@ class InquiryPage(QWidget):
         try:
             values = self.service().store.rows() if self.owner.manager else []
         except UserError as e:
+            self.load_error = str(e)
             self.summary.setText(str(e)); return
+        self.load_error = ''
         active = [r for r in values if not r.get('expired')]
         target = ('open', 'closed', None)[self.filter.currentIndex()]
         matched = [r for r in active if (not target or r['status'] == target) and (not query or query in
@@ -144,7 +147,11 @@ class InquiryPage(QWidget):
             if index is not None:
                 self.table.selectRow(index)
         self.table.blockSignals(False)
-        self.more.setVisible(len(matched) > len(self.rows))
+        self.has_more = len(matched) > len(self.rows)
+        self.matched_count = len(matched)
+        self.counts = (sum(r['status'] == 'open' for r in active), sum(r['status'] == 'closed' for r in active))
+        modern = getattr(self.owner, 'modern_list_active', None)
+        self.more.setVisible(self.has_more and not (modern and modern('inquiry')))
         self.summary.setText(f"미완료 {sum(r['status']=='open' for r in active):,}건 · 완료 {sum(r['status']=='closed' for r in active):,}건 · 현재 {len(matched):,}건")
         if hasattr(self.owner, 'set_page_count'):
             self.owner.set_page_count(self.owner.PAGE_INQUIRIES, len(matched))
@@ -156,6 +163,8 @@ class InquiryPage(QWidget):
         for w in (self.load, self.excel, self.export_button):
             w.setEnabled(ready)
         self.open_button.setEnabled(ready and self.selected() is not None)
+        if hasattr(self.owner, 'sync_modern_lists'):
+            self.owner.sync_modern_lists()  # V2 새 화면 표시 갱신
 
     def finished(self, result):
         self.copy_error = result.get('copyError', '')

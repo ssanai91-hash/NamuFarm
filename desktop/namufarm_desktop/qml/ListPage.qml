@@ -1,4 +1,4 @@
-// 나무팜 V2 목록 화면 (QML 시범 화면 5단계): 견적 작업대 목록과 판매관리가 함께 쓴다.
+// 나무팜 V2 공통 목록 화면 (QML): 견적 작업대 목록·판매관리·고객문의·농원관리·묘목 목록이 함께 쓴다.
 // 표시 전용: 선택·거르기·정렬·버튼은 Python의 기존 위젯이 기준이고 여기서는 기존 동작을 호출만 한다.
 import QtQuick
 
@@ -9,6 +9,8 @@ Rectangle {
     // ---- Python에서 채우는 값 ----
     property var cards: []          // [{key,title,count,unit,note,tone,on}]
     property var chips: []          // [{key,title,on}]
+    property var chips2: []         // 둘째 줄 거르기(묘목 용도)
+    property string moreText: "50건 더 보기"
     property var rows: []           // [{id,name,initial,ref,items,amount,date,status,tone,extra}]
     property string selectedId: ""
     property var detail: ({})       // 비어 있으면 선택 없음
@@ -61,7 +63,7 @@ Rectangle {
         id: cardRow
         x: 6; y: 8
         width: root.leftWidth
-        height: (root.low ? 76 : 104) * root.k
+        height: root.cards.length ? (root.low ? 76 : 104) * root.k : 0
         spacing: 14
         Repeater {
             model: root.cards.length
@@ -108,18 +110,34 @@ Rectangle {
     // ==================== 요약 줄 ====================
     Item {
         id: info
-        x: 6; anchors.top: cardRow.bottom; anchors.topMargin: 10
-        width: root.leftWidth; height: 36 * root.k
+        x: 6; anchors.top: cardRow.bottom; anchors.topMargin: root.cards.length ? 10 : 0
+        width: root.leftWidth; height: (root.chips2.length ? 82 : 36) * root.k
         Row {
             id: infoLeft
-            height: parent.height
+            height: 36 * root.k
             spacing: 8
             Repeater {
                 model: root.chips.length
                 Btn {
                     required property int index
                     readonly property var c: root.chips[index] || ({key: "", title: "", on: false})
-                    height: infoLeft.height; width: textWidth + 30
+                    height: infoLeft.height; width: Math.min(textWidth + 30, root.chips.length > 8 ? (info.width - 8 * 13) / 14 : 9999)
+                    text: c.title; size: 15; tone: c.on ? "on" : "plain"
+                    onClicked: namufarm.filter(c.key)
+                }
+            }
+        }
+        Row {
+            id: infoSecond
+            visible: root.chips2.length > 0
+            y: 46 * root.k; height: 36 * root.k
+            spacing: 8
+            Repeater {
+                model: root.chips2.length
+                Btn {
+                    required property int index
+                    readonly property var c: root.chips2[index] || ({key: "", title: "", on: false})
+                    height: infoSecond.height; width: textWidth + 26
                     text: c.title; size: 15; tone: c.on ? "on" : "plain"
                     onClicked: namufarm.filter(c.key)
                 }
@@ -128,15 +146,15 @@ Rectangle {
         Row {
             id: infoRight
             anchors.right: parent.right
-            height: parent.height
+            height: 36 * root.k
             spacing: 8
             Btn { visible: !root.allPeriod; height: parent.height; width: textWidth + 30; text: "전체 기간 보기"; size: 15; onClicked: namufarm.act("allPeriod") }
             Btn { visible: root.sortText !== ""; height: parent.height; width: textWidth + 30; text: root.sortText; size: 15; onClicked: namufarm.act("sort") }
         }
         T {
-            anchors.left: infoLeft.right; anchors.leftMargin: root.chips.length ? 14 : 4
-            anchors.right: infoRight.left; anchors.rightMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: root.chips2.length ? infoSecond.right : infoLeft.right; anchors.leftMargin: root.chips.length ? 14 : 4
+            anchors.right: root.chips2.length ? parent.right : infoRight.left; anchors.rightMargin: root.chips2.length ? 0 : 12
+            y: (root.chips2.length ? 46 * root.k : 0) + (36 * root.k - height) / 2
             text: root.summary; size: 14; color: root.soft
         }
     }
@@ -171,7 +189,7 @@ Rectangle {
                 Keys.onEnterPressed: if (root.selectedId) namufarm.run("open", root.selectedId)
                 footer: Item {
                     width: list.width; height: root.hasMore ? 62 * root.k : 0
-                    Btn { visible: root.hasMore; anchors.horizontalCenter: parent.horizontalCenter; y: 12; width: 180 * root.k; height: 44 * root.k; text: "50건 더 보기"; size: 16; onClicked: namufarm.act("more") }
+                    Btn { visible: root.hasMore; anchors.horizontalCenter: parent.horizontalCenter; y: 12; width: 180 * root.k; height: 44 * root.k; text: root.moreText; size: 16; onClicked: namufarm.act("more") }
                 }
                 delegate: Item {
                     id: row
@@ -300,8 +318,9 @@ Rectangle {
                                     Tag { text: root.detail.status || ""; fore: pane.tone; back: root.tint(pane.tone, 0.2) }
                                 }
                             }
-                            T { width: parent.width; text: root.detail.ref || ""; size: 14; color: "#CBD3D9"; wrapMode: Text.Wrap }
+                            T { visible: text !== ""; width: parent.width; text: root.detail.ref || ""; size: 14; color: "#CBD3D9"; wrapMode: Text.Wrap }
                             Item {
+                                visible: !root.detail.noPhone
                                 width: parent.width; height: 42 * root.k
                                 Pick { anchors.left: parent.left; anchors.right: copy.left; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: root.detail.phone || "연락처 없음"; font.pixelSize: (root.detailWidth < 380 * root.k ? 19 : 22) * root.k; font.bold: true; color: "#FFFFFF" }
                                 Btn {
@@ -348,7 +367,8 @@ Rectangle {
                         T { id: warnText; x: 13; y: 9; width: parent.width - 26; text: root.detail.warn || ""; size: 15; font.bold: true; color: "#F5D08A"; wrapMode: Text.WordWrap }
                     }
                     Section {
-                        title: "주문 묘목"; side: root.detail.kinds || ""; tone: "#9DDFB4"
+                        visible: (root.detail.items || []).length > 0
+                        title: root.detail.itemsTitle || "주문 묘목"; side: root.detail.kinds || ""; tone: "#9DDFB4"
                         Repeater {
                             model: root.detail.items || []
                             Item {
@@ -365,6 +385,7 @@ Rectangle {
                         }
                     }
                     Section {
+                        visible: (root.detail.info || []).length > 0
                         title: root.detail.infoTitle || ""; tone: root.accent
                         Repeater {
                             model: root.detail.info || []
@@ -385,7 +406,12 @@ Rectangle {
                     Section {
                         visible: !!root.detail.note
                         title: root.detail.noteTitle || ""; tone: "#F1CD8D"
-                        Pick { width: parent.width; text: root.detail.note || ""; wrapMode: TextEdit.Wrap; font.pixelSize: 16 * root.k; color: "#F6E7C8" }
+                        Pick { width: parent.width; text: root.detail.note || ""; wrapMode: TextEdit.Wrap; font.pixelSize: (root.detail.noteBig ? 18 : 16) * root.k; color: "#F6E7C8" }
+                    }
+                    Section {
+                        visible: !!root.detail.note2
+                        title: root.detail.note2Title || ""; tone: "#A5C9FA"
+                        Pick { width: parent.width; text: root.detail.note2 || ""; wrapMode: TextEdit.Wrap; font.pixelSize: 16 * root.k; color: "#DCE8F7" }
                     }
                 }
             }

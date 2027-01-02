@@ -4815,12 +4815,14 @@ class SellerWindow(MainWindow):
         return kind in self.modern_lists and self.modern_lists_on
 
     def sync_modern_lists(self):
-        if not self.modern_lists_on:
+        if not getattr(self, "modern_lists_on", False):
             return
         large = bool(QApplication.instance().property("namufarmLargeFont"))
         try:
+            # 보이는 화면만 갱신하고, 다른 화면은 이동할 때 갱신한다.
             for view in self.modern_lists.values():
-                view.sync(self.task is not None, large)
+                if view.page_index() == self.stack.currentIndex():
+                    view.sync(self.task is not None, large)
         except Exception as error:  # 표시 실패가 업무를 막지 않도록 기존 목록으로 돌아간다.
             self.set_modern_lists(False)
             self.message.setText("새 목록 표시 오류로 기존 목록을 사용합니다 · " + str(error)[:160])
@@ -4830,7 +4832,8 @@ class SellerWindow(MainWindow):
         for view in self.modern_lists.values():
             view.set_active(self.modern_lists_on)
         if self.modern_lists and hasattr(self, "page_action_widgets"):
-            self.export_button.setVisible(not self.modern_lists_on and self.stack.currentIndex() == self.PAGE_SHIPPING)
+            for page in (self.PAGE_SHIPPING, self.PAGE_INQUIRIES):
+                self.page_action_widgets[page].setVisible(not self.modern_lists_on and self.stack.currentIndex() == page)
 
     def update_sidebar_clock(self):
         current = datetime.now(SEOUL)
@@ -5301,8 +5304,8 @@ class SellerWindow(MainWindow):
         self.update_page_title(index)
         if hasattr(self, "page_action_widgets"):
             for page, widget in self.page_action_widgets.items():
-                # 새 배송 화면은 ① 단계에 같은 버튼이 있어 머리글에서는 숨긴다.
-                widget.setVisible(index == page and not (widget is self.export_button and self.modern_list_active("shipping")))
+                # 새 화면 안에 같은 버튼이 있으면 머리글에서는 숨긴다.
+                widget.setVisible(index == page and not (self.modern_lists_on and page in (self.PAGE_SHIPPING, self.PAGE_INQUIRIES)))
             self.report_shipping_history.setVisible(index == self.PAGE_REPORTS)
         if hasattr(self, "manual_quote_button"):
             self.manual_quote_button.setVisible(index == self.PAGE_REQUESTS)
@@ -5314,6 +5317,7 @@ class SellerWindow(MainWindow):
         self.home_nav.setChecked(index == self.PAGE_HOME)
         if index == self.PAGE_REQUESTS and self.workspace_ready:
             self.mark_requests_seen()
+        self.sync_modern_lists()
 
     def build_dashboard(self):
         page = QWidget()
@@ -5522,11 +5526,13 @@ class SellerWindow(MainWindow):
                     self.modern_requests.view.sceneGraphError.connect(self.modern_graphics_failed)
                     self.request_page_layout.insertWidget(
                         self.request_page_layout.indexOf(self.request_splitter) + 1, self.modern_requests, 1)
-                from .modern_lists import ModernList, QuoteListAdapter, SaleListAdapter
-                views = {"draft": ModernList(QuoteListAdapter(self), self), "sale": ModernList(SaleListAdapter(self), self)}
+                from .modern_lists import InquiryListAdapter, ModernList, QuoteListAdapter, SaleListAdapter
+                views = {"draft": ModernList(QuoteListAdapter(self), self), "sale": ModernList(SaleListAdapter(self), self),
+                         "inquiry": ModernList(InquiryListAdapter(self), self)}
                 from .modern_shipping import ModernShipping
                 views["shipping"] = ModernShipping(self)
                 for kind, page_layout, anchor in (("shipping", self.shipping_page_layout, self.shipping_table),
+                                                  ("inquiry", self.inquiries_page.layout(), self.inquiries_page.table),
                                                   ("draft", self.draft_page_layout, self.draft_table),
                                                   ("sale", self.sale_page_layout, self.sale_splitter)):
                     views[kind].view.sceneGraphError.connect(self.modern_graphics_failed)

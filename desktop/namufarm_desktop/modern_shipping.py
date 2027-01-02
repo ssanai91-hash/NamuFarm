@@ -180,6 +180,9 @@ class ModernShipping(QWidget):
         return [w.shipping_filter, w.shipping_filter_summary, w.shipping_logen_button, w.shipping_table, w.shipping_status,
                 w.shipping_prepare_label, w.shipping_select_all, w.shipping_select_none, w.shipping_panel]
 
+    def page_index(self):
+        return self.window.PAGE_SHIPPING
+
     def set_active(self, active):
         for widget in self.classic():
             widget.setVisible(not active)
